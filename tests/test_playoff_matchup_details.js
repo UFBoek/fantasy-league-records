@@ -10,7 +10,7 @@ const sw=file('sw.js');
 const scores=JSON.parse(file('data/playoff_player_scores.json'));
 const rosters=JSON.parse(file('data/current_roster.json'));
 const settings=JSON.parse(file('data/league_settings.json'));
-const {calculate}=require('../playoff-lineup-model-v191.js');
+const {calculate,bestLineup}=require('../playoff-lineup-model-v191.js');
 
 assert.match(calc,/function renderMatchupRoute\(\)/,'dedicated drilldown renderer exists');
 assert.match(calc,/pcl-model-summary-compact/,'week-based expected and historical scorecards in matchup summaries');
@@ -19,7 +19,9 @@ assert.match(calc,/EXPECTED STARTER TOTAL/,'expected starter total remains visib
 assert.match(calc,/data-math-id/,'supporting metrics remain available in expandable details');
 assert.match(calc,/expandedMath\[panel\.dataset\.mathId\]=panel\.open/,'expanded calculation survives live polling refresh');
 assert.match(calc,/TEAM BASELINE/,'team baseline preserved in on-demand calculation');
-assert.match(calc,/USUAL LINEUP/,'usual lineup preserved in on-demand calculation');
+assert.match(calc,/BEST LINEUP/,'full-roster potential replaces usual lineup');
+assert.match(calc,/PRE-WEEK PROJECTION/,'pre-week starter total remains visible');
+assert.match(calc,/adjustment\.pregameStarterTotal/);
 assert.match(calc,/LINEUP ADJUSTMENT/,'exact adjustment preserved in on-demand calculation');
 assert.match(css,/\.pcl-model-summary-compact\{/,'responsive compact scorecard styling');
 assert.match(css,/\.pcl-model-method-stats\{/,'supporting metric styling');
@@ -45,7 +47,7 @@ assert.match(calc,/return \[round\(pa\),round\(pb\)\]/);
 assert.match(css,/\.pcl-model-teams\{/);
 assert.match(css,/@media\(max-width:699px\)/);
 assert.match(html,/playoff-calculator-v167\.js\?v=\d+/);
-assert.match(html,/playoff-calculator-v167\.css\?v=206/);
+assert.match(html,/playoff-calculator-v167\.css\?v=290/);
 const appRevision=html.match(/app\.js\?v=(\d+)/);
 assert.ok(appRevision,'app script revision exists');
 const cacheRevision=Number(sw.match(/fig-league-shell-v(\d+)/)?.[1]);
@@ -87,3 +89,21 @@ if(teamRows.length===10&&scores.through_week>=1){
  }
 }
 console.log('Current matchup starter drilldown and real scoring inputs passed');
+
+const sampleRoster=[
+ {player_id:'q1',position:'QB',is_reserve:true},
+ {player_id:'q2',position:'QB',is_taxi:true},
+ {player_id:'r1',position:'RB'},{player_id:'r2',position:'RB'},
+ {player_id:'w1',position:'WR'},{player_id:'t1',position:'TE'},
+ {player_id:'unknown',position:'WR'},{player_id:'q1',position:'QB'}
+];
+const sampleRates={q1:{games:5,projection:30},q2:{games:5,projection:29},
+ r1:{games:5,projection:20},r2:{games:5,projection:18},w1:{games:5,projection:25},
+ t1:{games:5,projection:10},unknown:{games:0,projection:99}};
+const optimal=bestLineup({roster:sampleRoster,positions:['QB','RB','WR','FLEX','SUPER_FLEX'],playerScores:sampleRates});
+assert.equal(optimal.total,122,'best roster includes IR and taxi and optimizes flexible slots');
+assert.equal(new Set(optimal.starters).size,5,'no player is counted twice');
+assert.ok(optimal.starters.includes('q1')&&optimal.starters.includes('q2'));
+const noHistory=bestLineup({roster:[sampleRoster[6]],positions:['WR','WR'],playerScores:sampleRates});
+assert.equal(noHistory.total,0,'players without completed history contribute zero');
+assert.equal(noHistory.filled,1,'vacant slots are not invented');

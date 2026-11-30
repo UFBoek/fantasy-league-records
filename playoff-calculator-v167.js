@@ -779,7 +779,7 @@
    var pregame=showPregameComparisons();
    var modelReady=!!(lineupSnapshot&&lineupAdjustments&&currentWeekLineups);
    var points= modelReady?lineupSnapshot.players:{};
-   var roster=(DATA.currentRoster||[]).filter(function(p){return +p.season===year;});
+   var roster=(DATA.currentRoster||[]).filter(function(p){return +p.season===year&&String(p.league_id)===leagueId;});
    var named={};
    var historicalNames=(lineupSnapshot&&lineupSnapshot.player_names)||{};
    Object.keys(historicalNames).forEach(function(pid){
@@ -803,6 +803,20 @@
      var delta=valid?strength[id].lineupDelta:null;
      var forecast=valid?strength[id].weekMean:baseline;
      var sum=valid?adjustment.starterTotal:null;
+     var preweek=valid?adjustment.pregameStarterTotal:null;
+     var teamRoster=roster.filter(function(p){return +p.franchise_id===id;});
+     var best=modelReady&&window.figPlayoffLineupModel.bestLineup?
+       window.figPlayoffLineupModel.bestLineup({roster:teamRoster,positions:positions,playerScores:points}):null;
+     var gap=best&&preweek!==null?best.total-preweek:null;
+     var bestDetails=best?'<details class="pcl-model-method" data-math-id="best-'+id+'"'+
+       (expandedMath['best-'+id]?' open':'')+'><summary>VIEW BEST LINEUP</summary>'+
+       '<div class="pcl-model-method-stats">'+best.starters.map(function(pid,i){
+         var player=named[pid]||{},score=points[pid];
+         var rate=score&&Number(score.games)>0&&score.projection!=null&&
+           Number.isFinite(Number(score.projection))?Number(score.projection):0;
+         return '<span><small>'+safe(positions[i])+' · '+safe(pid?(player.player_name||('Player '+pid)):'EMPTY SLOT')+
+           '</small><b>'+fmt(rate)+'</b></span>';
+       }).join('')+'</div><p>Full roster, including injured, bye, reserve and taxi players. Based on completed-game PPG only.</p></details>':'';
      // Build player rows as DOM nodes, not interpolated HTML. Each row stays
      // a single, balanced card even when live player data changes.
      function child(tag,parent,className,textValue){
@@ -864,13 +878,19 @@
        '<b>'+(valid?fmt(sum):'–')+'</b><em>Used for Week '+firstWeek+' win odds'+(actuals?' · '+actuals+' games started':'')+'</em></span>'+
        (pregame?
          '<span class="pcl-model-score-card"><small>SIMULATED WEEK '+firstWeek+' PPG</small>'+
-         '<b>'+fmt(forecast)+'</b><em>Historical team-adjusted estimate</em></span>'+
-         '<span class="pcl-model-score-card"><small>USUAL LINEUP</small>'+
-         '<b>'+(valid?fmt(adjustment.typicalTotal):'–')+'</b><em>Previous starters comparison</em></span>'+
+         '<b>'+fmt(forecast)+'</b><em>Historical team-adjusted estimate</em></span>':'')+
+       '<span class="pcl-model-score-card"><small>PRE-WEEK PROJECTION</small>'+
+       '<b>'+(preweek!==null?fmt(preweek):'–')+'</b><em>Current starters, before live scoring</em></span>'+
+       '<span class="pcl-model-score-card"><small>BEST LINEUP</small>'+
+       '<b>'+(best?fmt(best.total):'–')+'</b><em>'+(gap!==null?signed(gap)+' vs pre-week · ':'')+
+       'Full roster potential'+(best&&best.filled<positions.length?' · '+best.filled+'/'+positions.length+' slots':'')+'</em></span>'+
+       bestDetails+
+       (pregame?
          '<details class="pcl-model-method" data-math-id="'+id+'"'+(expandedMath[id]?' open':'')+'>'+
          '<summary>HOW IT IS CALCULATED</summary>'+
          '<div class="pcl-model-method-stats">'+
          '<span><small>TEAM BASELINE</small><b>'+fmt(baseline)+'</b></span>'+
+         '<span><small>PREVIOUS STARTERS BASELINE</small><b>'+(valid?fmt(adjustment.typicalTotal):'–')+'</b></span>'+
          '<span><small>LINEUP ADJUSTMENT</small><b>'+(valid?signed(delta):'NOT APPLIED')+'</b></span></div>'+
          '</details>':'')+
        '</div>';

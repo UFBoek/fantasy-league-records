@@ -83,7 +83,41 @@
     return seen.size===10?adjusted:{};
   }
 
-  const api={calculate};
+  // Full roster potential: maximize completed-game PPG across legal slots.
+  function bestLineup({roster,positions,playerScores}) {
+    if(!Array.isArray(roster)||!roster.length||!Array.isArray(positions)||
+      !positions.length||positions.length>16||!playerScores)return null;
+    const allowed={FLEX:['RB','WR','TE'],SUPER_FLEX:['QB','RB','WR','TE'],
+      WRRB_FLEX:['WR','RB'],REC_FLEX:['WR','TE']};
+    const seen=new Set(),slots=positions.length,limit=1<<slots;
+    const states=Array(limit).fill(null);
+    states[0]={total:0,starters:Array(slots).fill(''),filled:0};
+    for(const player of roster){
+      const id=String(player.player_id||'');
+      if(!id||id==='0'||seen.has(id))continue;
+      seen.add(id);
+      const pos=String(player.position||'').toUpperCase(),score=playerScores[id];
+      const rate=score&&Number(score.games)>0&&score.projection!=null&&
+        Number.isFinite(Number(score.projection))?Number(score.projection):0;
+      for(let mask=limit-1;mask>=0;mask--){
+        const state=states[mask];
+        if(!state)continue;
+        for(let i=0;i<slots;i++){
+          const bit=1<<i,slot=positions[i];
+          if((mask&bit)||!(allowed[slot]||[slot]).includes(pos))continue;
+          const next=mask|bit,total=state.total+rate;
+          if(states[next]&&states[next].total>=total)continue;
+          const starters=state.starters.slice();
+          starters[i]=id;
+          states[next]={total,starters,filled:state.filled+1};
+        }
+      }
+    }
+    return states.reduce((best,state)=>state&&
+      (state.filled>best.filled||(state.filled===best.filled&&state.total>best.total))?state:best,states[0]);
+  }
+
+  const api={calculate,bestLineup};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   if(global)global.figPlayoffLineupModel=api;
 })(typeof window!=='undefined'?window:null);

@@ -696,3 +696,12 @@
   }
   #app .pcl-model-player-heading>span:last-child{text-align:right}
 }
+
+/* Both roster comparisons remain visible throughout the week. */
+.page-wrap .pcl-model-summary-compact.pcl-model-pregame,
+.page-wrap .pcl-model-summary-compact.pcl-model-live-only{grid-template-columns:repeat(2,minmax(0,1fr))}
+.page-wrap .pcl-model-summary-compact.pcl-model-live-only>.pcl-model-score-primary,
+.page-wrap .pcl-model-summary-compact>.pcl-model-method{grid-column:1/-1}
+@media(max-width:699px){
+ .page-wrap .pcl-model-summary-compact.pcl-model-pregame>.pcl-model-score-primary{grid-column:auto}
+}

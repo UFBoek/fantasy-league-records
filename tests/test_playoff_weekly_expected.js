@@ -87,8 +87,9 @@ assert.match(calc,/pregame\?' pcl-model-pregame'/,
  'historical preview cards switch based on Sunday noon flag');
 assert.match(calc,/\(pregame\?\s*'<span class="pcl-model-score-card"><small>SIMULATED WEEK /,
  'simulated preview card only appears before noon');
-assert.match(calc,/'<span class="pcl-model-score-card"><small>USUAL LINEUP</,
- 'usual lineup preview card also appears only before noon');
+assert.match(calc,/PRE-WEEK PROJECTION/,'pre-week starter projection is always visible');
+assert.match(calc,/BEST LINEUP/,'full-roster potential remains visible after noon');
+assert.match(calc,/adjustment\.pregameStarterTotal/,'pre-week projection excludes live points');
 assert.doesNotMatch(calc,/HOW THE NUMBERS CONNECT/,
  'verbose model explanation has been removed without changing pregame controls');
 assert.match(calc,/pcl-model-score-card pcl-model-score-primary"><small>EXPECTED STARTER TOTAL/,
