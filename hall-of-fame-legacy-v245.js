@@ -1,7 +1,7 @@
 /* FIG Legacy Points 2.1. Smoothed season PPG awards; verified FIG starts. */
 (function(){
 'use strict';
-const THRESHOLD=500,MIN_STARTS=8,POSITIONS=['QB','RB','WR','TE'];
+const THRESHOLD=500,MIN_STARTS=7,POSITIONS=['QB','RB','WR','TE'];
 const FLOORS=[22,13,13,10]; // QB, RB, WR, TE: no seasonal points at or below these PPG values.
 const SEASONS=[
 [30,25,16,15.5,13.5],[50,26.5,18.5,18.5,15],[70,28.5,19.5,19.5,16],
@@ -82,8 +82,9 @@ function calculate(d){
 }
 function pointsTable(rows,cls){
  const game=cls==='hoflp-game-table';
- return '<div class="hoflp-scroll"><table class="hoflp-rules-table '+cls+'"><thead><tr><th>'+(game?'GAME PTS':'LEGACY PTS')+'</th>'+
- POSITIONS.map(p=>'<th>'+p+(game?' LEGACY PTS':' PPG')+'</th>').join('')+'</tr></thead><tbody>'+
+ const headers=game?['GAME PTS',...POSITIONS.map(p=>p+' LEGACY PTS')]:['LEGACY PTS',...POSITIONS.map(p=>p+' PPG')];
+ return '<div class="hoflp-scroll"><table class="hoflp-rules-table '+cls+'"><thead><tr>'+
+ headers.map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+
  rows.map(row=>'<tr><th>'+row[0]+'</th>'+row.slice(1).map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+
  '</tbody></table></div>';
 }
@@ -131,14 +132,14 @@ function html(m){
  '<div class="hoflp-share-bar"><i style="width:'+(m.ratio*100).toFixed(2)+'%"></i></div>'+
  '<p>Actual historical season/game share after smoothing. The previous tiered formula was calibrated near 60/40, but smoothing raises seasonal points without changing game bonuses.</p></div></div>'+
  '<section class="hoflp-rule"><div class="fig-hof-248-section-head"><span class="fig-hof-eyebrow">I / SEASONAL DOMINANCE</span>'+
- '<h2>Great seasons endure.</h2><p>One smoothed season award per completed season with at least eight official FIG starts. The table gives PPG anchors for each position. Points rise continuously between anchors, starting at zero at each positional floor and capping at 205. The calculation uses exact unrounded All-Time Combined PPG, including playoffs.</p></div>'+
+ '<h2>Great seasons endure.</h2><p>One smoothed season award per completed season with at least seven official FIG starts. The table gives PPG anchors for each position. Points rise continuously between anchors, starting at zero at each positional floor and capping at 205. The calculation uses exact unrounded All-Time Combined PPG, including playoffs.</p></div>'+
  pointsTable(st,'hoflp-season-table')+'</section>'+
  '<section class="hoflp-rule"><div class="fig-hof-248-section-head"><span class="fig-hof-eyebrow">II / INDIVIDUAL MILESTONES</span>'+
  '<h2>Defining performances.</h2><p>One bonus per started FIG game, with the highest scoring band only. QB game bonuses begin at 30 points. RB, WR and TE bonuses begin at 20 points.</p></div>'+
  pointsTable(gm,'hoflp-game-table')+'</section>'+
  '<div class="hoflp-principles"><p><b>POSITIONALLY CALIBRATED</b> Earning bands reflect different positional scoring distributions.</p>'+
  '<p><b>PERMANENT ACHIEVEMENTS</b> New seasons never reduce already earned Legacy Points.</p>'+
- '<p><b>VERIFIED FIG STARTS</b> Bench games never qualify. Completed seasons require eight starts.</p></div>'+
+ '<p><b>VERIFIED FIG STARTS</b> Bench games never qualify. Completed seasons require seven starts.</p></div>'+
  '<section data-hoflp class="hoflp-watch"><header><span class="fig-hof-eyebrow">THE ROAD TO IMMORTALITY</span>'+
  '<h2>Legacy Watch.</h2><p>Commissioner watchlist and complete searchable FIG player leaderboard. '+
  m.eligible.length+' currently points-eligible.</p></header>'+
@@ -153,7 +154,7 @@ function html(m){
  '<th>TOTAL</th><th>TO '+THRESHOLD+'</th><th>2026 PENDING</th></tr></thead><tbody data-hoflp-rows>'+
  m.watch.map(playerRow).join('')+'</tbody></table></div>'+
  '<p class="hoflp-count" data-hoflp-count>SHOWING '+m.watch.length+' WATCHLIST PLAYERS</p>'+
- '<p class="hoflp-note">The watchlist preserves commissioner selections and exclusions. ALL PLAYERS shows everyone who has earned more than zero career Legacy Points, including players excluded from the watch. Incomplete 2026 PPG award previews are conditional on maintaining the average and reaching eight starts at season completion. Current game bonuses are earned immediately as verified results publish.</p></section>'+
+ '<p class="hoflp-note">The watchlist preserves commissioner selections and exclusions. ALL PLAYERS shows everyone who has earned more than zero career Legacy Points, including players excluded from the watch. Incomplete 2026 PPG award previews are conditional on maintaining the average and reaching seven starts at season completion. Current game bonuses are earned immediately as verified results publish.</p></section>'+
  '<p class="hoflp-note">SOURCE: FIG STARTED-PLAYER GAME LOG AND ALL-TIME COMBINED SEASON RECORDS. '+
  'COMPLETED-SEASON AWARDS THROUGH '+m.lastYear+'. PPG IS NEVER ROUNDED BEFORE EVALUATION.</p></section>';
 }

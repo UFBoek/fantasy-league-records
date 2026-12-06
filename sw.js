@@ -1,5 +1,5 @@
 /* FIG League v235 – keep app shell available; never cache live league JSON. */
-const CACHE_NAME = 'fig-league-shell-v291';
+const CACHE_NAME = 'fig-league-shell-v292';
 const APP_SHELL = [
   './',
   './index.html',
@@ -82,7 +82,7 @@ const APP_SHELL = [
   './hall-of-fame-legacy-v245.css?v=247',
   './list-ui-v250.css?v=250',
   './hall-of-fame-v244.js?v=272',
-  './hall-of-fame-legacy-v245.js?v=291',
+  './hall-of-fame-legacy-v245.js?v=292',
   './app.js?v=282',
   './manifest.webmanifest?v=132',
   './assets/icons/puka-192.png?v=132',
