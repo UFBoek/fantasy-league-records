@@ -81,8 +81,9 @@ function calculate(d){
   eligible:all.filter(p=>p.eligible),lastYear:Math.max(...complete)};
 }
 function pointsTable(rows,cls){
- return '<div class="hoflp-scroll"><table class="hoflp-rules-table '+cls+'"><thead><tr><th>LEGACY PTS</th>'+
- POSITIONS.map(p=>'<th>'+p+' PPG</th>').join('')+'</tr></thead><tbody>'+
+ const game=cls==='hoflp-game-table';
+ return '<div class="hoflp-scroll"><table class="hoflp-rules-table '+cls+'"><thead><tr><th>'+(game?'GAME PTS':'LEGACY PTS')+'</th>'+
+ POSITIONS.map(p=>'<th>'+p+(game?' LEGACY PTS':' PPG')+'</th>').join('')+'</tr></thead><tbody>'+
  rows.map(row=>'<tr><th>'+row[0]+'</th>'+row.slice(1).map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+
  '</tbody></table></div>';
 }
