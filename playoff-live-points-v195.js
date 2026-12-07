@@ -65,11 +65,54 @@
     if(phase==='FINAL')return points;
     const progress=finite(live.progress);
     if(phase!=='LIVE'||progress===null) {
-      // An NFL clock outage is not evidence that the player has finished.
-      return baseline;
+      // With zero historical projection, earned points are the only estimate.
+      // Keep the full-game forecast for established players during outages.
+      return baseline===0?points:baseline;
     }
     if(baseline===null)return progress>=1?points:null;
     return points + baseline*(1-clamp(progress,0,1));
+  }
+  // A newly added starter may be absent from historical scoring or have
+  // null fields in the published roster. Keep known identity fields.
+  const validId=id=>id!=null&&!['','0','null','undefined'].includes(String(id).trim().toLowerCase());
+  function mergePlayerMetadata({roster,playerNames,matchups,season,directory}) {
+    const result=Object.create(null);
+    function add(id,fields) {
+      if(!validId(id))return;
+      const key=String(id);
+      const person=result[key]||(result[key]={player_id:key,season:Number(season)});
+      for(const [field,value] of Object.entries(fields)){
+        if(value!=null&&String(value).trim())person[field]=value;
+      }
+    }
+    for(const [id,p] of Object.entries(playerNames||{})){
+      if(p)add(id,{player_name:p.name||p.player_name,position:p.position});
+    }
+    for(const p of (Array.isArray(roster)?roster:[])){
+      if(p&&+p.season===+season)add(p.player_id,{
+        player_name:p.player_name||p.full_name,position:p.position,
+        current_nfl_team:p.current_nfl_team||p.nfl_team
+      });
+    }
+    for(const row of (Array.isArray(matchups)?matchups:[])){
+      const ids=[...(Array.isArray(row.players)?row.players:[]),
+        ...(Array.isArray(row.starters)?row.starters:[])];
+      for(const id of ids){
+        if(!validId(id))continue;
+        const p=directory&&directory[String(id)];
+        add(id,p?{player_name:p.full_name||[p.first_name,p.last_name].filter(Boolean).join(' '),
+          position:p.position||(p.fantasy_positions||[])[0],current_nfl_team:p.team}:{});
+      }
+    }
+    return result;
+  }
+  function needsStarterMetadata(matchups,metadata){
+    return (Array.isArray(matchups)?matchups:[]).some(row=>
+      (Array.isArray(row.starters)?row.starters:[]).some(id=>{
+        if(!validId(id))return false;
+        const p=metadata[String(id)];
+        return !p||!p.player_name||!p.position||!p.current_nfl_team;
+      }));
   }
   function getLiveOverrides({matchups,roster,scoreboard,season}) {
     const states=teamGameStates(scoreboard),teams={};
@@ -98,7 +141,7 @@
     }
     return result;
   }
-  const api={startedTeams,teamGameStates,getLiveOverrides,projectedContribution};
+  const api={startedTeams,teamGameStates,getLiveOverrides,projectedContribution,mergePlayerMetadata,needsStarterMetadata};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   if(global)global.figPlayoffLivePoints=api;
 })(typeof window!=='undefined'?window:null);

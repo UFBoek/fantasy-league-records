@@ -20922,13 +20922,14 @@ current_roster_snapshot_df = pd.DataFrame(
 )
 
 
-current_roster_snapshot_df = (
-    current_roster_snapshot_df
-    .merge(
-        player_meta_source,
-        on="player_id",
-        how="left"
-    )
+# Include players with no completed FIG appearances using the full directory.
+current_player_metadata = (
+    players_df[["player_id", "full_name", "position", "current_nfl_team"]]
+    .rename(columns={"full_name": "player_name"})
+    .drop_duplicates("player_id")
+)
+current_roster_snapshot_df = current_roster_snapshot_df.merge(
+    current_player_metadata, on="player_id", how="left", validate="many_to_one"
 )
 
 # Current Sleeper NFL metadata includes the player's actual age. Publish it

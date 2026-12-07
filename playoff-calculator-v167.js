@@ -2,6 +2,7 @@
 (function () {
  'use strict';
  var root, standings, history, teamById, strength, leagueId, year, firstWeek, weeks, sources, selectedWeek, picked, customSchedule, scoreDrafts, selectedTeam, oddsResults, bracketPicks, bracketScores, bracketSeason, activeSleeperWeek, currentWeekLineups, lineupActive, lineupSource, lineupActiveCount, lineupSnapshot, lineupAdjustments, selectedMatchupKey, liveActuals, matchupPolling=false;
+ var lineupPlayerMetadata={},nflDirectoryPromise=null,nflDirectoryRetryAt=0;
  var N=8000, END=14, SPOTS=5, BYES=3, lastOddsKey=null, cachedOdds=null, routeMode='main';
  var safe=function(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c] || '&#39;';});};
  var fmt=function(x){return Number(x||0).toLocaleString(undefined,{maximumFractionDigits:2});};
@@ -120,8 +121,25 @@
    var pairs=Object.keys(m).sort(function(a,b){return +a-(+b);}).map(function(k){return m[k];});
    return validPairs(pairs)?pairs:null;
  }
- async function applyCurrentLineups(){
-   lineupActive=false;lineupActiveCount=0;lineupSnapshot=null;lineupAdjustments=null;liveActuals={};
+ // Fetch the large Sleeper directory only when starter metadata is missing.
+  // Reuse the result across live polling; retry failed lookups after one minute.
+  async function missingPlayerDirectory(){
+    if(nflDirectoryPromise)return nflDirectoryPromise;
+    if(Date.now()<nflDirectoryRetryAt)return null;
+    nflDirectoryPromise=fetch('https://api.sleeper.app/v1/players/nfl',{cache:'default'})
+      .then(function(response){
+        if(!response.ok)throw Error('NFL player directory HTTP '+response.status);
+        return response.json();
+      }).catch(function(error){
+        console.warn('Live player metadata unavailable:',error);
+        nflDirectoryRetryAt=Date.now()+60000;
+        nflDirectoryPromise=null;
+        return null;
+      });
+    return nflDirectoryPromise;
+  }
+  async function applyCurrentLineups(){
+   lineupActive=false;lineupActiveCount=0;lineupSnapshot=null;lineupAdjustments=null;liveActuals={};lineupPlayerMetadata={};
    Object.values(strength).forEach(function(s){
      delete s.weekMean;delete s.weekExpected;delete s.weekSd;delete s.weekProgress;
      delete s.lineupDelta;delete s.pregameWeekMean;delete s.futureMean;
@@ -136,6 +154,20 @@
      var response=await fetch('data/playoff_player_scores.json',{cache:'no-store'});
      if(!response.ok)throw Error('Player scores HTTP '+response.status);
      var snapshot=await response.json();
+      var liveModel=window.figPlayoffLivePoints;
+      var roster=(DATA.currentRoster||[]).filter(function(p){
+        return +p.season===year&&String(p.league_id)===leagueId;
+      });
+      if(liveModel&&liveModel.mergePlayerMetadata){
+        var metadataInputs={roster:roster,playerNames:snapshot.player_names,
+          matchups:currentWeekLineups,season:year};
+        lineupPlayerMetadata=liveModel.mergePlayerMetadata(metadataInputs);
+        if(lineupSource==='LIVE'&&liveModel.needsStarterMetadata(currentWeekLineups,lineupPlayerMetadata)){
+          var directory=await missingPlayerDirectory();
+          if(directory)lineupPlayerMetadata=liveModel.mergePlayerMetadata(
+            Object.assign({},metadataInputs,{directory:directory}));
+        }
+      }
      if(lineupSource==='LIVE'&&window.figPlayoffLivePoints){
        var scoreboard=null;
        try{
@@ -146,7 +178,7 @@
        // Game status distinguishes a started zero from a pre-kickoff zero.
        // Nonzero Sleeper points prove a player has started even if NFL data lags.
        liveActuals=window.figPlayoffLivePoints.getLiveOverrides({
-         matchups:currentWeekLineups,roster:DATA.currentRoster,scoreboard,season:year
+         matchups:currentWeekLineups,roster:Object.values(lineupPlayerMetadata),scoreboard,season:year
        });
        // Shared estimate consumed by both the simulator and the drilldown.
        Object.keys(liveActuals).forEach(function(pid){
@@ -786,7 +818,17 @@
      var person=historicalNames[pid]||{};
      named[pid]={player_name:person.name||person.player_name,position:person.position||''};
    });
-   roster.forEach(function(p){if(p.player_id)named[String(p.player_id)]=p;});
+   roster.forEach(function(p){
+      if(!p.player_id)return;
+      var pid=String(p.player_id),prior=named[pid]||{};
+      named[pid]=Object.assign({},p,{
+        player_name:p.player_name||p.full_name||prior.player_name,
+        position:p.position||prior.position
+      });
+    });
+    Object.keys(lineupPlayerMetadata).forEach(function(pid){
+      named[pid]=Object.assign({},named[pid]||{},lineupPlayerMetadata[pid]);
+    });
    var positions=['QB','RB','RB','WR','WR','WR','TE','FLEX','FLEX','SUPER_FLEX'];
    var league= (DATA.leagueSettings||[]).find(function(r){return +r.season===year;});
    if(league){try{var config=JSON.parse(league.roster_positions_json||'[]').filter(function(p){return p!=='BN';});
@@ -804,7 +846,16 @@
      var forecast=valid?strength[id].weekMean:baseline;
      var sum=valid?adjustment.starterTotal:null;
      var preweek=valid?adjustment.pregameStarterTotal:null;
-     var teamRoster=roster.filter(function(p){return +p.franchise_id===id;});
+     var teamRoster=roster.filter(function(p){return +p.franchise_id===id;}).map(function(p){
+        return Object.assign({},p,named[String(p.player_id)]||{});
+      });
+      var rosterIds=new Set(teamRoster.map(function(p){return String(p.player_id);}));
+      starters.forEach(function(pid){
+        pid=String(pid||'');
+        if(!pid||['0','null','undefined'].includes(pid)||rosterIds.has(pid)||!named[pid])return;
+        rosterIds.add(pid);
+        teamRoster.push(Object.assign({player_id:pid},named[pid]));
+      });
      var best=modelReady&&window.figPlayoffLineupModel.bestLineup?
        window.figPlayoffLineupModel.bestLineup({roster:teamRoster,positions:positions,playerScores:points}):null;
      var gap=best&&preweek!==null?best.total-preweek:null;

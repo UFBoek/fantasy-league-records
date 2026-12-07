@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {calculate}=require('../playoff-lineup-model-v191.js');
-const {startedTeams,teamGameStates,getLiveOverrides,projectedContribution}
+const {startedTeams,teamGameStates,getLiveOverrides,projectedContribution,mergePlayerMetadata,needsStarterMetadata}
   =require('../playoff-live-points-v195.js');
 const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
 
@@ -61,6 +61,32 @@ assert.equal(projectedContribution(null,actual.startedzero),null,
   'missing pregame model is not invented as 0');
 assert.equal(projectedContribution(20,{points:-2,phase:'LIVE',progress:.5}),8,
   'genuine negative points remain valid');
+
+// Regression fixture: newly rostered player ID with null snapshot metadata.
+// The teams and scores below are simulated, not actual NFL results.
+const lateMatchups=[{roster_id:1,starters:['11648','new-player','0'],
+  players_points:{'11648':17.25,'new-player':4}}];
+const lateInputs={season:2026,matchups:lateMatchups,
+  roster:[{season:2026,player_id:'11648',player_name:null,position:null,current_nfl_team:null}],
+  playerNames:{'11648':{name:'Kedon Slovis',position:'QB'}}};
+const incomplete=mergePlayerMetadata(lateInputs);
+assert.equal(incomplete['11648'].player_name,'Kedon Slovis');
+assert.equal(incomplete['11648'].position,'QB');
+assert.equal(needsStarterMetadata(lateMatchups,incomplete),true);
+const resolved=mergePlayerMetadata({...lateInputs,directory:{
+  '11648':{full_name:'Kedon Slovis',position:'QB',team:'LAR'},
+  'new-player':{full_name:'New Player',position:'WR',team:'KC'}
+}});
+assert.equal(needsStarterMetadata(lateMatchups,resolved),false);
+assert.equal(resolved['new-player'].player_name,'New Player');
+assert.equal(resolved['0'],undefined);
+const lateActual=getLiveOverrides({matchups:lateMatchups,roster:Object.values(resolved),
+  scoreboard:games,season:2026});
+assert.deepEqual(lateActual['11648'],{points:17.25,phase:'FINAL',progress:1});
+assert.equal(projectedContribution(9.82,lateActual['11648']),17.25);
+assert.equal(projectedContribution(0,lateActual['new-player']),4);
+assert.equal(projectedContribution(0,{points:7.5,phase:'LIVE',progress:null}),7.5);
+assert.equal(projectedContribution(0,{points:-2,phase:'LIVE',progress:null}),-2);
 
 const score={season:2026,through_week:6,players:{},previous_lineups:{}},rows=[];
 for(let tid=1;tid<=10;tid++){
