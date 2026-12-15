@@ -98,7 +98,18 @@ const bombLabelForScore=s=>num(s)>=50?'50 BOMBS':num(s)>=40?'40 BOMBS':num(s)>=3
 // Career and season scoring-average records duplicate the corresponding total
 // points leaderboards for completed, equal-length seasons. Keep underlying
 // averages available as ordinary stats, but not as record-book categories.
-const excludedSingleSeasonRecord=x=>['All-Play Wins','150+ Point Games'].includes(String(x?.record_category||''));
+function finalRecordSeasons(){
+ const rows=DATA.teamSeasonMaster||[];
+ const final=new Set(rows.filter(x=>String(x.season_complete).toLowerCase()==='true').map(x=>String(x.season)));
+ // The league completion flag can stay false through the playoffs.
+ for(const year of new Set(rows.map(x=>String(x.season)))){
+  if(final.has(year))continue;
+  const length=figSeasonWatchLength(Number(year),DATA.leagueSettings,[]);
+  if(length && rows.filter(x=>String(x.season)===year).every(x=>Number(x.games)>=length))final.add(year);
+ }
+ return final;
+}
+const excludedSingleSeasonRecord=x=>x?.metric==='highest_weekly_score'||['All-Play Wins','150+ Point Games'].includes(String(x?.record_category||''));
 const redundantScoreAverageRecord=x=>['Career Scoring Average','Season Scoring Average','Scoring Average'].includes(String(x?.record_category||x?.category||''));
 function teamBombLeaderboard(view,season=null){
  const ids=DATA.standingsCareer||[];const out={};ids.forEach(x=>out[+x.franchise_id]={franchise_id:+x.franchise_id,owner_name:x.owner_name,b5:0,b20:0,b30:0,b40:0,b50:0});
@@ -107,7 +118,7 @@ function teamBombLeaderboard(view,season=null){
 }
 function teamBombRecordRows(view){const lb=teamBombLeaderboard(view);const defs=[['5 BOMBS','b5'],['20 BOMBS','b20'],['30 BOMBS','b30'],['40 BOMBS','b40'],['50 BOMBS','b50']];const rows=[];defs.forEach(([category,key])=>{const ranked=[...lb].sort((a,b)=>b[key]-a[key]||a.franchise_id-b.franchise_id);let prev=null,rank=0;ranked.forEach((x,i)=>{if(prev===null||x[key]!==prev)rank=i+1;prev=x[key];rows.push({category,scoring_view:view,rank,record_holder:x.owner_name,value:x[key],franchise_id:x.franchise_id,metric:key})})});return rows}
 function singleSeasonBombRows(){
- const complete=new Set((DATA.teamSeasonMaster||[]).filter(x=>x.season_complete===true||String(x.season_complete).toLowerCase()==='true').map(x=>String(x.season)));
+ const complete=finalRecordSeasons();
  const defs=[['5 BOMBS','b5'],['20 BOMBS','b20'],['30 BOMBS','b30'],['40 BOMBS','b40'],['50 BOMBS','b50']];
  const raw=[];
  for(const season of complete){
@@ -939,7 +950,7 @@ async function teams(){
 function figTeamRecordBookMarkup(fid){
  const id=Number(fid);
  const excludedStreakTypes=new Set(['100+ Points','180+ Points','190+ Points']);
- const complete=new Set((DATA.teamSeasonMaster||[]).filter(x=>x.season_complete===true||String(x.season_complete).toLowerCase()==='true').map(x=>String(x.season)));
+ const complete=finalRecordSeasons();
  const seasonMasters=(DATA.teamSeasonMaster||[]).filter(x=>+x.franchise_id===id&&complete.has(String(x.season)));
  const games=(DATA.games||[]);
  const teamWeeks=games.flatMap(g=>[
@@ -1158,7 +1169,7 @@ function figTeamRecordBookMarkup(fid){
 
 async function team(id,selectedTab,selectedDraftYear){
  id=+id;
- await load(['standingsCareer','teamSeasonMaster','franchiseCareer','positions','currentRoster','currentPicks','websiteStreaks','teamSeasonTop3','completedAccomplishments','singleSeasonRecords','records','playerLog','games','weeklyRanks','raValues','draftPicks','draftAudit','draftValue']);
+ await load(['leagueSettings','standingsCareer','teamSeasonMaster','franchiseCareer','positions','currentRoster','currentPicks','websiteStreaks','teamSeasonTop3','completedAccomplishments','singleSeasonRecords','records','playerLog','games','weeklyRanks','raValues','draftPicks','draftAudit','draftValue']);
  navActive('teams');
  const c=DATA.standingsCareer.find(x=>+x.franchise_id===id);
  if(!c){app.innerHTML='<div class="empty">Unknown franchise.</div>';return}
@@ -1232,7 +1243,7 @@ async function team(id,selectedTab,selectedDraftYear){
  // record-book placements that should all appear on the franchise snapshot.
  const teamTopMap=new Map();for(const r of careerTopRecords){const key=String(r.view)+'|'+String(r.label);const prev=teamTopMap.get(key);if(!prev||num(r.rank)<num(prev.rank)||(num(r.rank)===num(prev.rank)&&num(r.value)>num(prev.value)))teamTopMap.set(key,r)}
  const teamTopRecords=[...teamTopMap.values(),...specialTopRecords].sort((a,b)=>figTeamSnapshotRankCompare(a,b)||String(a.label).localeCompare(String(b.label))||num(b.value)-num(a.value));
- const completeTeamSeasons=new Set(DATA.teamSeasonMaster.filter(x=>x.season_complete===true||String(x.season_complete).toLowerCase()==='true').map(x=>String(x.season)));
+ const completeTeamSeasons=finalRecordSeasons();
  const allSeasonRecordRowsRaw=DATA.singleSeasonRecords.filter(x=>!redundantScoreAverageRecord(x)&&!excludedSingleSeasonRecord(x)&&completeTeamSeasons.has(String(x.season))&&num(x.value)>0&&!['games_100'].includes(String(x.metric||''))&&!/100\+ point games/i.test(String(x.record_category||''))).concat(singleSeasonBombRows().filter(x=>num(x.value)>0));
  // Re-rank every single-season category AFTER removing active/incomplete seasons. The exported
  // rank can include the live 2026 season, which made completed 2025 records appear as #2/#3 on
@@ -1427,10 +1438,11 @@ async function records(){
    sortableTable([{label:'#',key:'rank'},{label:'TEAM',key:'team'},{label:'1ST',key:'gold'},{label:'2ND',key:'silver'},
     {label:'3RD',key:'bronze'},{label:'WIN %',key:'win'},{label:'W',key:'w'},{label:'L',key:'l'},{label:'PF',key:'pf'}],rows),
    'Official completed results · swipe to see placements and scoring');
+ const completeForWatch=finalRecordSeasons();
  app.innerHTML=hero('THE HALL OF RECORDS','TEAM RECORDS','Regular-season, playoff and single-season records.')+
  hallBoard+`<section class="section"><div class="control-label">RECORD VIEW</div>${pills('recordView',[{value:'Regular Season',label:'REGULAR SEASON'},{value:'Playoffs',label:'PLAYOFFS'},{value:'Single Season',label:'SINGLE SEASON'}],view)}${figRecordToggleHtml()}<div id="recordBody" class="control-output"></div></section>`+
  figWatchSection('records',figBuildTeamRecordWatch(),figWatchLatestWeek(DATA.games,[]))+
- figSingleSeasonWatchSection(figBuildSingleSeasonWatch(DATA.teamSeasonMaster,DATA.singleSeasonRecords.filter(x=>!excludedSingleSeasonRecord(x)),DATA.leagueSettings,singleSeasonBombRows(),teamBombLeaderboard));
+ (DATA.teamSeasonMaster.every(x=>completeForWatch.has(String(x.season)))?'':figSingleSeasonWatchSection(figBuildSingleSeasonWatch(DATA.teamSeasonMaster.map(x=>({...x,season_complete:completeForWatch.has(String(x.season))})),DATA.singleSeasonRecords.filter(x=>!excludedSingleSeasonRecord(x)),DATA.leagueSettings,singleSeasonBombRows(),teamBombLeaderboard)));
  figWireWatch('figRecordWatch');
  figWireWatch('figSeasonRecordWatch');
  const gamesForView=()=>DATA.games.filter(g=>view==='Regular Season'?g.game_type==='Regular Season':view==='Playoffs'?g.game_type!=='Regular Season':false);
@@ -1469,7 +1481,7 @@ async function records(){
  };
 
  const renderSingleSeason=()=>{
-   const completeSeasons=new Set(DATA.teamSeasonMaster.filter(x=>x.season_complete===true||String(x.season_complete).toLowerCase()==='true').map(x=>String(x.season)));
+   const completeSeasons=finalRecordSeasons();
    const data=DATA.singleSeasonRecords.filter(x=>figRecordAllowed(x.franchise_id)&&!redundantScoreAverageRecord(x)&&!excludedSingleSeasonRecord(x)&&completeSeasons.has(String(x.season))&&num(x.value)!==0&&!['games_100'].includes(String(x.metric||''))&&!/100\\+ point games/i.test(String(x.record_category||''))).concat(singleSeasonBombRows().filter(x=>figRecordAllowed(x.franchise_id)&&num(x.value)!==0));
    const categories=[...new Set(data.map(x=>x.record_category))].sort();
    return categories.map((cat,i)=>{
@@ -2706,8 +2718,8 @@ async function gameDetail(season,week,matchup){
   </section>`;
 }
 async function singleSeasonRecords(categoryEnc){
- await load(['singleSeasonRecords','teamSeasonMaster','playerLog','standingsCareer']);navActive('records');
- const completeSeasons=new Set(DATA.teamSeasonMaster.filter(x=>x.season_complete===true||String(x.season_complete).toLowerCase()==='true').map(x=>String(x.season)));
+ await load(['leagueSettings','singleSeasonRecords','teamSeasonMaster','playerLog','standingsCareer']);navActive('records');
+ const completeSeasons=finalRecordSeasons();
  const all=DATA.singleSeasonRecords.filter(x=>figRecordAllowed(x.franchise_id)&&!redundantScoreAverageRecord(x)&&!excludedSingleSeasonRecord(x)&&completeSeasons.has(String(x.season))&&num(x.value)!==0&&!['games_100'].includes(String(x.metric||''))&&!/100\+ point games/i.test(String(x.record_category||''))).concat(singleSeasonBombRows().filter(x=>figRecordAllowed(x.franchise_id)&&num(x.value)!==0));
  const categories=[...new Set(all.map(x=>x.record_category))].sort();
  const selected=categoryEnc?decodeURIComponent(categoryEnc):null;
@@ -2808,7 +2820,7 @@ function gameRowsTable(games){return games.map((g,i)=>({n:i+1,season:g.season,we
 async function breakdown(kind,...parts){
  navActive('records');
  if(kind==='season'){
-  await load(['singleSeasonRecords','teamSeasonMaster','playerLog','games','weeklyRanks','standingsCareer']);
+  await load(['leagueSettings','singleSeasonRecords','teamSeasonMaster','playerLog','games','weeklyRanks','standingsCareer']);
   const category=decodeURIComponent(parts[0]||''),fid=+parts[1],season=parts[2];const owner=displayOwnerName('',fid);
   if(/^(5|20|30|40|50) BOMBS$/.test(category)){
    const logs=(DATA.playerLog||[]).filter(x=>+x.franchise_id===fid&&String(x.season)===String(season)&&x.game_type==='Regular Season'&&bombMatch(category,x.starter_points)).sort((a,b)=>num(a.week)-num(b.week)||num(b.starter_points)-num(a.starter_points));
