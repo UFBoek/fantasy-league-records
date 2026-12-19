@@ -1,7 +1,7 @@
 {
   "version": "fig-beta-2.0-qb-cap-r1-pick-development",
   "status": "experimental_beta_not_calibrated",
-  "generated_at": "2026-12-19T20:47:47.007Z",
+  "generated_at": "2026-12-19T22:12:38.624Z",
   "source_week": 14,
   "source_season": 2026,
   "model_version": "experimental-v3.7-qb-scoring-and-r1-draft-order",
@@ -39530,5 +39530,5 @@
     2031,
     2032
   ],
-  "input_fingerprint": "cbf304ce3c0987949aad440d"
+  "input_fingerprint": "bfb50c201de3195ce85d8a64"
 }
