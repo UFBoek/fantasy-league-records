@@ -16,7 +16,67 @@
  var save=function(){try{localStorage.setItem(storeKey('picks'),JSON.stringify(picked));localStorage.setItem(storeKey('schedule'),JSON.stringify(customSchedule));}catch(e){}};
  var read=function(suffix){try{return JSON.parse(localStorage.getItem(storeKey(suffix))||'{}')||{};}catch(e){return {};}};
  var saveBracket=function(){try{localStorage.setItem(storeKey('bracket'),JSON.stringify({picks:bracketPicks,scores:bracketScores,season:bracketSeason}));}catch(e){}};
+ // Postseason results advance the title path independently of regular-season records.
+ var completed={},roundGames=[],TITLE=17,nextArchiveCheck=0;
+ function preparePlayoffs(){
+   var seeds=baseRows().sort(standingsSort).map(function(t){return t.id;});
+   var archive=DATA.allGames||[];
+   function match(key,week,a,b){
+     var id=matchKey(week,a,b);
+     var row=archive.find(function(r){
+       return +r.season===year&&+r.week===week&&r.game_type==='Postseason'&&
+         matchKey(week,+r.franchise_1,+r.franchise_2)===id;
+     });
+     if(row&&[a,b].includes(+row.winner_franchise_id)){
+       var forward=+row.franchise_1===a;
+       completed[key]={week:week,a:a,b:b,winner:+row.winner_franchise_id,
+         scoreA:+(forward?row.score_1:row.score_2),scoreB:+(forward?row.score_2:row.score_1)};
+       return +row.winner_franchise_id;
+     }
+     roundGames.push({week:week,a:a,b:b,key:id});
+   }
+   var p=match('playin',15,seeds[3],seeds[4]);
+   if(p){
+     var left=match('semi1',16,seeds[0],p);
+     var right=match('semi2',16,seeds[1],seeds[2]);
+     if(left&&right)match('final',17,left,right);
+   }
+   firstWeek=selectedWeek=roundGames.length?roundGames[0].week:TITLE;
+ }
+ function playoffRows(rows){
+   if(!Array.isArray(rows)||!roundGames.length)return null;
+   var byId={};
+   for(var row of rows){
+     if(!teamById[+row.roster_id]||byId[+row.roster_id])return null;
+     byId[+row.roster_id]=row;
+   }
+   if(!roundGames.every(function(g){
+     return usableStarterSlots(byId[g.a])&&usableStarterSlots(byId[g.b]);
+   }))return null;
+   // Byes and eliminated teams may be absent from Sleeper's response.
+   return standings.map(function(t){return byId[t.id]||{roster_id:t.id,starters:[]};});
+ }
+ function renderPostseason(){
+   var result=oddsForCurrentScenario();
+   var title=completed.final?'CHAMPION':({15:'PLAY-IN',16:'SEMIFINALS',17:'CHAMPIONSHIP'})[firstWeek];
+   var recap=Object.values(completed).map(function(g){
+     return '<div class="pcl-caption">W'+g.week+' · '+safe(name(g.a))+' '+fmt(g.scoreA)+' – '+fmt(g.scoreB)+' '+safe(name(g.b))+'</div>';
+   }).join('');
+   var seeds=baseRows().sort(standingsSort).slice(0,SPOTS);
+   var table=seeds.map(function(t,i){
+     return '<tr class="pcl-clickable-row" data-team-row="'+t.id+'" tabindex="0" role="link"><td>#'+(i+1)+'</td><td><span class="pcl-team-btn">'+img(t.id)+safe(name(t.id))+'</span></td><td class="pcl-prob pcl-title-odds">'+pctCell(result[t.id].champ)+'</td></tr>';
+   }).join('');
+   root.innerHTML='<section id="pclWeekArea" class="section pcl-section pcl-whatif"><div class="pcl-section-head"><h2>WEEK '+firstWeek+' · '+title+'</h2><span>'+
+     (completed.final?safe(name(completed.final.winner)):(lineupActive?safe(modelLineupLabel()):'TEAM PROJECTIONS ONLY'))+'</span></div>'+
+     (completed.final?'':'<div class="pcl-actions"><button type="button" data-reset="1">RESET SCENARIO</button><button type="button" data-refresh="1">RECHECK SLEEPER</button></div><div class="pcl-week-tabs" id="pclWeeks"></div><div class="pcl-match-list" id="pclGames"></div>')+
+     '</section><section class="section pcl-section"><div class="pcl-section-head"><h2>CHAMPIONSHIP ODDS</h2><span>'+
+     (completed.final?'FINAL':roundGames.some(function(g){return picked[g.key];})?'WHAT-IF · PICKS APPLIED':'8,000 SIMULATIONS')+
+     '</span></div><div class="pcl-table-wrap"><table class="pcl-table"><thead><tr><th>SEED</th><th>TEAM</th><th>CHAMPION</th></tr></thead><tbody>'+table+'</tbody></table></div>'+
+     recap+'<a class="pcl-bracket-open" href="#/playoff-calculator/bracket">OPEN PLAYOFF BRACKET →</a></section>';
+   if(!completed.final)renderWeeks();
+ }
  function modelWeekStatus(){
+   if(firstWeek>END)return {ready:!!roundGames.length,early:activeSleeperWeek===firstWeek-1,week:firstWeek};
    return window.figPlayoffWeekGate?
      window.figPlayoffWeekGate.weekStatus({
        lastCompletedWeek:firstWeek-1,activeSleeperWeek:activeSleeperWeek,
@@ -39,7 +99,7 @@
    year=Number(match.season)||2026;
    leagueId=String(match.league_id||'');
    var settings={};try{settings=JSON.parse(match.settings_json||'{}');}catch(e){}
-   activeSleeperWeek=match.status==='in_season'?Number(settings.leg):null;
+   activeSleeperWeek=['in_season','post_season','complete'].includes(match.status)?Number(settings.leg):null;
    if(settings.playoff_teams!==SPOTS||settings.playoff_week_start!==15||settings.num_teams!==10){throw Error('Playoff settings have changed. Calculator requires the confirmed 10-team, five-playoff-team, Week 15 format.');}
    standings=current.filter(function(t){return +t.season===year;}).map(function(t){
      return {id:+t.franchise_id,name:displayOwnerName(t.owner_name,t.franchise_id),wins:+t.wins||0,losses:+t.losses||0,ties:+t.ties||0,pf:+t.points_for||0,apW:+t.all_play_wins||0,apL:+t.all_play_losses||0,apT:+t.all_play_ties||0,apPct:(+t.all_play_win_pct||0)/100};
@@ -146,7 +206,7 @@
      delete s.weekScoreState;
    });
    lastOddsKey=null;cachedOdds=null;
-   if(!currentWeekLineups||!modelWeekIsReady()||firstWeek>END||
+   if(!currentWeekLineups||!modelWeekIsReady()||
      !window.figPlayoffLineupModel)return;
    try{
      // Player history contains finalized games only; a partial score is not
@@ -191,7 +251,7 @@
      var adjustments=window.figPlayoffLineupModel.calculate({
        year:year,week:firstWeek,matchups:currentWeekLineups,playerScores:snapshot,
        liveOverrides:liveActuals,
-       allowIncomplete:lineupSource==='ROSTER SNAPSHOT'
+       allowIncomplete:firstWeek>END||lineupSource==='ROSTER SNAPSHOT'
      });
      if(Object.keys(adjustments).length!==standings.length)return;
      lineupSnapshot=snapshot;lineupAdjustments=adjustments;
@@ -250,23 +310,33 @@
    try{await load(['currentRoster']);}catch(error){console.warn('Current roster snapshot unavailable:',error);}
    weeks={};sources={};
    for(var w=firstWeek;w<=END;w++){weeks[w]=null;sources[w]='missing';}
-   if(firstWeek>END)return;
+   if(firstWeek>END){
+     if(!roundGames.length){await applyCurrentLineups();return;}
+     weeks[firstWeek]=roundGames.map(function(g){return [g.a,g.b];});
+     sources[firstWeek]='bracket';
+   }
    await Promise.all(Object.keys(weeks).map(async function(k){
      var w=+k,pairs=null;
      try{
        var response=await fetch('https://api.sleeper.app/v1/league/'+encodeURIComponent(leagueId)+'/matchups/'+w,{cache:'no-store'});
        if(!response.ok)throw Error('HTTP '+response.status);
        var rows=await response.json();
+       if(firstWeek>END){
+         currentWeekLineups=playoffRows(rows);
+         if(currentWeekLineups)lineupSource='LIVE';
+         return;
+       }
        pairs=parseSleeper(rows);
        if(w===firstWeek&&modelWeekIsReady()&&pairs&&
          rows.every(usableStarterSlots)){
          currentWeekLineups=rows;lineupSource='LIVE';
        }
      }catch(e){console.warn('Sleeper schedule Week '+w+': '+e.message);}
-     if(pairs){weeks[w]=pairs;sources[w]='sleeper';}
+     if(firstWeek>END)return;
+       if(pairs){weeks[w]=pairs;sources[w]='sleeper';}
      else if(validPairs(customSchedule[w])){weeks[w]=customSchedule[w];sources[w]='manual';}
    }));
-   if(!currentWeekLineups&&modelWeekIsReady()&&firstWeek<=END){
+   if(!currentWeekLineups&&modelWeekIsReady()){
      var grouped={},snapshot=(DATA.currentRoster||[]).filter(function(r){
        return +r.season===year&&String(r.league_id)===leagueId&&r.is_starter===true;
      });
@@ -296,20 +366,42 @@
    // Keep main playoff odds and team forecasts current too. Avoid rebuilding
    // the What-If editor while someone is typing or editing their schedule.
    if(matchupPolling||!root||!root.isConnected||
-      document.hidden||!modelWeekIsReady()||firstWeek>END||
+      document.hidden||!modelWeekIsReady()||
       !location.hash.startsWith('#/playoff-calculator')||
       !['matchup','main','team','bracket'].includes(routeMode))return;
    matchupPolling=true;
    try{
+     // Advance an open calculator only after the archive confirms a title-path result.
+     if(firstWeek>END&&Date.now()>=nextArchiveCheck){
+       nextArchiveCheck=Date.now()+300000;
+       try{
+         var archiveResponse=await fetch('data/all_games.json',{cache:'no-store'});
+         if(archiveResponse.ok){
+           var updated=await archiveResponse.json();
+           if(Array.isArray(updated)&&updated.some(function(r){
+             return +r.season===year&&r.game_type==='Postseason'&&+r.week===firstWeek&&
+               roundGames.some(function(g){
+                 return g.key===matchKey(firstWeek,+r.franchise_1,+r.franchise_2)&&[g.a,g.b].includes(+r.winner_franchise_id);
+               });
+           })&&root.isConnected&&location.hash.startsWith('#/playoff-calculator')){
+             DATA.allGames=updated;
+             if(routeMode==='matchup')location.hash='#/playoff-calculator';
+             else await launch(routeMode,selectedTeam);
+             return;
+           }
+         }
+       }catch(error){console.warn('Playoff results refresh:',error);}
+     }
      var res=await fetch('https://api.sleeper.app/v1/league/'+encodeURIComponent(leagueId)+
        '/matchups/'+firstWeek,{cache:'no-store'});
      if(!res.ok)throw Error('Sleeper HTTP '+res.status);
-     var rows=await res.json(),pairs=parseSleeper(rows);
-     if(pairs&&rows.every(usableStarterSlots)){
+     var rows=await res.json();
+     if(firstWeek>END)rows=playoffRows(rows);
+     if(firstWeek>END?rows:parseSleeper(rows)&&rows.every(usableStarterSlots)){
        currentWeekLineups=rows;lineupSource='LIVE';
        await applyCurrentLineups();
        if(root&&root.isConnected&&location.hash.startsWith('#/playoff-calculator')){
-         if(routeMode==='main'){
+         if(routeMode==='main'&&firstWeek<=END){
            renderOdds();
            renderBracket(oddsResults);
          }else reRender();
@@ -344,11 +436,18 @@
      var pa=round(Math.max(0,aMean+x.sd*normal(rng))),pb=round(Math.max(0,bMean+y.sd*normal(rng)));
     return {a:a,b:b,scoreA:pa,scoreB:pb,winner:pa>pb?a:pb>pa?b:seeds.indexOf(a)<seeds.indexOf(b)?a:b};
   }
+  function drawRound(key,week,a,b,rng,seeds){
+    if(completed[key])return completed[key];
+    if(week!==firstWeek||firstWeek<=END)return playoffGame(a,b,rng,seeds);
+    var keyId=matchKey(week,a,b);
+    var score=pickScores({week:week,a:a,b:b},picked[keyId],rng);
+    return {a:a,b:b,scoreA:score[0],scoreB:score[1],winner:score[0]>=score[1]?a:b};
+  }
   function postSeason(seeds,rng){
-    var playin=playoffGame(seeds[3],seeds[4],rng,seeds);
-    var semi1=playoffGame(seeds[0],playin.winner,rng,seeds);
-    var semi2=playoffGame(seeds[1],seeds[2],rng,seeds);
-    var final=playoffGame(semi1.winner,semi2.winner,rng,seeds);
+    var playin=drawRound('playin',15,seeds[3],seeds[4],rng,seeds);
+    var semi1=drawRound('semi1',16,seeds[0],playin.winner,rng,seeds);
+    var semi2=drawRound('semi2',16,seeds[1],seeds[2],rng,seeds);
+    var final=drawRound('final',17,semi1.winner,semi2.winner,rng,seeds);
     return {playin:playin,semi1:semi1,semi2:semi2,final:final,champion:final.winner};
   }
   function weeklyScoringMean(id,week){
@@ -544,7 +643,7 @@
       '</div><div class="pcl-bracket-open">OPEN PLAYOFF SIMULATOR →</div></a>';
   }
   function bracketState(seeds){
-    var pick=function(key,options){var p=+bracketPicks[key];return options.indexOf(p)>=0?p:null;};
+    var pick=function(key,options){if(completed[key])return completed[key].winner;var p=+bracketPicks[key];return options.indexOf(p)>=0?p:null;};
     var playin=pick('playin',[seeds[3],seeds[4]]);
     var semi1=playin?pick('semi1',[seeds[0],playin]):null;
     var semi2=pick('semi2',[seeds[1],seeds[2]]);
@@ -553,10 +652,10 @@
   }
   function bracketMatch(label,key,a,b,winner,seeds){
     if(!a||!b)return '<div class="pcl-sim-match pcl-sim-pending"><span class="pcl-sim-match-label">'+label+'</span><b>AWAITING PREVIOUS ROUND</b></div>';
-    var sc=bracketScores[key],show=sc&&sc.a===a&&sc.b===b&&sc.winner===winner;
+    var sc=completed[key]||bracketScores[key],show=sc&&sc.a===a&&sc.b===b&&sc.winner===winner;
     var slot=function(id,points){
       var chosen=winner===id;
-      return '<button type="button" class="pcl-sim-team'+(chosen?' pcl-sim-winner':'')+'" data-bracket-round="'+key+'" data-bracket-winner="'+id+'" aria-pressed="'+chosen+'">'+
+      return '<button type="button" '+(completed[key]?'disabled ':'')+' class="pcl-sim-team'+(chosen?' pcl-sim-winner':'')+'" data-bracket-round="'+key+'" data-bracket-winner="'+id+'" aria-pressed="'+chosen+'">'+
         '<span class="pcl-sim-seed">#'+(seeds.indexOf(id)+1)+'</span>'+img(id)+'<strong>'+safe(name(id))+'</strong>'+
         (show?'<span class="pcl-sim-points">'+fmt(points)+'</span>':'')+
         (chosen?'<span class="pcl-sim-check">✓</span>':'')+'</button>';
@@ -595,11 +694,11 @@
         }).join('')+'</div></section>':
       '';
     root.innerHTML='<a class="pcl-route-back" href="#/playoff-calculator">← PLAYOFF CALCULATOR</a>'+
-      '<section class="pcl-sim-header"><div><div class="pcl-kicker">'+year+' · '+(simulated?'SIMULATED SEEDS':'PROJECTED SEEDS')+'</div><h2>PLAYOFF SIMULATOR</h2></div>'+
+      '<section class="pcl-sim-header"><div><div class="pcl-kicker">'+year+' · '+(firstWeek>END?'FINAL SEEDS':simulated?'SIMULATED SEEDS':'PROJECTED SEEDS')+'</div><h2>PLAYOFF SIMULATOR</h2></div>'+
       '<div class="pcl-sim-actions"><button type="button" class="pcl-primary" data-bracket-run="1">SIMULATE PLAYOFFS</button><button type="button" data-bracket-reset="1">RESET BRACKET</button></div></section>'+
       teamsHtml+
       (champ?'<div class="pcl-sim-champion">'+img(champ,'pcl-sim-champion-photo')+
-        '<div><small>YOUR CHAMPION</small><strong>'+safe(name(champ))+'</strong></div><span>#'+(seeds.indexOf(champ)+1)+' SEED</span></div>':'')+
+        '<div><small>'+(completed.final?'CHAMPION':'YOUR CHAMPION')+'</small><strong>'+safe(name(champ))+'</strong></div><span>#'+(seeds.indexOf(champ)+1)+' SEED</span></div>':'')+
       '<div class="pcl-sim-bracket">'+
       '<section class="pcl-sim-round"><h3>WEEK 15 <span>PLAY-IN</span></h3>'+
       bracketMatch('#4 VS #5','playin',seeds[3],seeds[4],s.playin,seeds)+
@@ -784,9 +883,9 @@
        (inspect?'<a class="pcl-vs pcl-vs-link" href="'+href+'" aria-label="View Week '+selectedWeek+' starter model for '+safe(name(a))+' versus '+safe(name(b))+'">VS</a>':'<span class="pcl-vs">VS</span>')+
        '<button type="button" class="pcl-side '+statusB+'" data-key="'+key+'" data-winner="'+b+'" aria-pressed="'+(lock.winner===b)+'">'+img(b)+'<span>'+safe(name(b))+'</span></button>'+
        '<button type="button" class="pcl-auto '+(!lock.winner?'pcl-choice-on':'')+'" data-auto="'+key+'" aria-label="Automatically simulate '+safe(name(a))+' versus '+safe(name(b))+'">AUTO</button></div>'+
-       (inspect?'<a class="pcl-match-inspect" href="'+href+'">VIEW STARTER PROJECTIONS <span aria-hidden="true">↗</span></a>':'')+'</div>';
+       (inspect?'<a class="pcl-match-inspect" href="'+href+'">'+(firstWeek>END?safe(name(a))+' '+fmt(weeklyScoringMean(a,firstWeek))+' vs '+safe(name(b))+' '+fmt(weeklyScoringMean(b,firstWeek))+' · ':'')+'VIEW STARTER PROJECTIONS <span aria-hidden="true">↗</span></a>':'')+'</div>';
    }).join('');
-   holder.innerHTML='<div class="pcl-schedule-source">'+(sources[selectedWeek]==='manual'?'MANUAL SCHEDULE':'SLEEPER SCHEDULE')+(lineupActive&&selectedWeek===firstWeek?' · CURRENT STARTERS FACTORED INTO ODDS':'')+'</div>'+rows;
+   holder.innerHTML='<div class="pcl-schedule-source">'+(firstWeek>END?'TAP A WINNER TO TEST A SCENARIO':sources[selectedWeek]==='manual'?'MANUAL SCHEDULE':'SLEEPER SCHEDULE')+(lineupActive&&selectedWeek===firstWeek?' · CURRENT STARTERS FACTORED INTO ODDS':'')+'</div>'+rows;
  }
  function scheduleEditor(){
    var options='<option value="">Choose team</option>'+standings.slice().sort(function(a,b){return a.id-b.id;}).map(function(t){return '<option value="'+t.id+'">'+safe(t.name)+'</option>';}).join('');
@@ -801,7 +900,7 @@
    root.querySelectorAll('.pcl-model-method[data-math-id]').forEach(function(panel){
      expandedMath[panel.dataset.mathId]=panel.open;
    });
-   var game=allGames().find(function(g){return g.week===firstWeek&&g.key===selectedMatchupKey;});
+   var game=(firstWeek>END?roundGames:allGames()).find(function(g){return g.week===firstWeek&&g.key===selectedMatchupKey;});
    var back='<a class="pcl-route-back" href="#/playoff-calculator">← PLAYOFF CALCULATOR</a>';
    if(!game||!modelWeekIsReady()){
      root.innerHTML=back+'<div class="pcl-warning">Week '+firstWeek+' projections are not yet available.</div>';
@@ -977,6 +1076,7 @@
    if(routeMode==='team'){renderTeamRoute();return;}
    if(routeMode==='bracket'){renderPlayoffSim();return;}
    if(routeMode==='matchup'){renderMatchupRoute();return;}
+   if(firstWeek>END){renderPostseason();return;}
    renderOdds();
    renderBracket(oddsResults);
    renderWeeks();
@@ -1051,7 +1151,9 @@
  async function launch(routeType,routeValue){
    await load(['currentStandings','weeklyRanks','leagueSettings']);
    navActive('');
-   getStandings();computeStrength();
+   getStandings();completed={};roundGames=[];
+   if(firstWeek>END){await load(['allGames']);preparePlayoffs();nextArchiveCheck=Date.now()+300000;}
+   computeStrength();
    picked=read('picks');
    // Old manually entered scores should not silently override the new winner-only UI.
    Object.keys(picked).forEach(function(key){
@@ -1065,9 +1167,9 @@
    selectedMatchupKey=routeMode==='matchup'?String(routeValue||''):null;
    lastOddsKey=null;cachedOdds=null;
    if(routeType==='week'&&Number.isInteger(+routeValue)&&+routeValue>=firstWeek&&+routeValue<=END)selectedWeek=+routeValue;
-   app.innerHTML=hero('LEAGUE PLAYOFF PICTURE','PLAYOFF CALCULATOR','Five teams make it. Play out the remaining schedule, or let the odds model do the work.')+'<div id="figPlayoffCalc" class="pcl"></div>';
+   app.innerHTML=hero('LEAGUE PLAYOFF PICTURE','PLAYOFF CALCULATOR',firstWeek>END?'Follow the championship bracket and inspect current starter projections.':'Five teams make it. Play out the remaining schedule, or let the odds model do the work.')+'<div id="figPlayoffCalc" class="pcl"></div>';
    root=document.getElementById('figPlayoffCalc');
-   if(routeMode==='main'){
+   if(routeMode==='main'&&firstWeek<=END){
      renderShell();root.querySelector('#pclOdds').innerHTML='<div class="pcl-loading">Checking upcoming matchups with Sleeper…</div>';
    }else{
      root.innerHTML='<div class="pcl-loading">Loading playoff projections…</div>';
