@@ -18,9 +18,10 @@
  var saveBracket=function(){try{localStorage.setItem(storeKey('bracket'),JSON.stringify({picks:bracketPicks,scores:bracketScores,season:bracketSeason}));}catch(e){}};
  // Postseason results advance the title path independently of regular-season records.
  var completed={},roundGames=[],TITLE=17,nextArchiveCheck=0;
- function preparePlayoffs(){
-   var seeds=baseRows().sort(standingsSort).map(function(t){return t.id;});
-   var archive=DATA.allGames||[];
+ // Shared by the home scoreboard and calculator. Keep the live view's state isolated.
+ function titlePath(year,teams,archive){
+   var completed={},roundGames=[];
+   var seeds=teams.slice().sort(standingsSort).map(function(t){return t.id;});
    function match(key,week,a,b){
      var id=matchKey(week,a,b);
      var row=archive.find(function(r){
@@ -41,6 +42,13 @@
      var right=match('semi2',16,seeds[1],seeds[2]);
      if(left&&right)match('final',17,left,right);
    }
+   return {completed:completed,roundGames:roundGames};
+ }
+ window.figTitlePath=titlePath;
+ function preparePlayoffs(){
+   var path=titlePath(year,baseRows(),DATA.allGames||[]);
+   completed=path.completed;
+   roundGames=path.roundGames;
    firstWeek=selectedWeek=roundGames.length?roundGames[0].week:TITLE;
  }
  function playoffRows(rows){
