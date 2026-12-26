@@ -22,7 +22,32 @@
     const value = Number(raw);
     return Number.isFinite(value) ? value : null;
   }
-  function gameCards(rows) {
+  const activeSeason = () => ['in_season','post_season'].includes(leagueMeta.status);
+  let pathCache;
+  async function titleGames(week) {
+    if (week < 15 || week > 17 || !window.figTitlePath) return [];
+    const year = Number(leagueMeta.season);
+    const key = metaLeague + ':' + year + ':' + week;
+    if (pathCache?.key === key && Date.now() < pathCache.until) return pathCache.games;
+    try {
+      const [standings, archive] = await Promise.all(['current_standings_web','all_games'].map(async file => {
+        const res = await fetch('data/' + file + '.json', {cache:'no-store'});
+        if (!res.ok) throw Error('Missing playoff data');
+        return res.json();
+      }));
+      const teams = standings.filter(t => +t.season === year).map(t => ({
+        id:+t.franchise_id, wins:+t.wins||0, ties:+t.ties||0, pf:+t.points_for||0
+      }));
+      if (teams.length !== 10) return [];
+      const games = window.figTitlePath(year,teams,archive).roundGames.filter(g => g.week === week);
+      pathCache = {key,games,until:Date.now()+META_MS};
+      return games;
+    } catch (error) {
+      console.warn('Playoff links unavailable:', error);
+      return pathCache?.key === key ? pathCache.games : [];
+    }
+  }
+  function gameCards(rows, games = []) {
     const groups = new Map();
     for (const row of rows) {
       const roster = Number(row.roster_id);
@@ -37,6 +62,9 @@
       if (Number.isFinite(aId) && Number.isFinite(bId)) return aId - bId;
       return a[0].localeCompare(b[0]);
     });
+    const titlePair = group => group.length === 2 && games.some(g =>
+      group.some(r => +r.roster_id === g.a) && group.some(r => +r.roster_id === g.b));
+    if (games.length) entries.sort((a,b) => Number(titlePair(b[1])) - Number(titlePair(a[1])));
     return entries.map(([id,group]) => {
       group.sort((a,b) => Number(a.roster_id) - Number(b.roster_id));
       const pair = group.length === 2;
@@ -51,17 +79,19 @@
           '<span class="fig-live-score">' + (value == null ? '–' : value.toFixed(2)) + '</span></div>';
       }).join('');
       const week = Number(leagueMeta.settings.leg);
-      const detail = pair && week <= 14
+      const playoff = titlePair(group);
+      const model = pair && (week <= 14 || playoff);
+      const detail = model
         ? '#/playoff-calculator/matchup/' + week + '_' +
           Math.min(Number(group[0].roster_id),Number(group[1].roster_id)) + '_' +
           Math.max(Number(group[0].roster_id),Number(group[1].roster_id))
         : '#/livematch/' + week + '/' + encodeURIComponent(id);
       const live = '#/livematch/' + week + '/' + encodeURIComponent(id);
       return '<article class="fig-live-match"><div class="fig-live-match-label">' +
-        (pair ? 'MATCHUP ' + String(id).replace(/[^0-9]/g,'') : 'UNPAIRED ROSTER') + '</div>' +
+        (playoff ? ({15:'PLAY-IN',16:'SEMIFINAL',17:'CHAMPIONSHIP'})[week] : pair ? 'MATCHUP ' + String(id).replace(/[^0-9]/g,'') : 'UNPAIRED ROSTER') + '</div>' +
         sides + '<a class="fig-live-open" href="' + detail + '">' +
-        (pair && week <= 14 ? 'VIEW MODEL PROJECTIONS →' : 'VIEW LINEUPS →') + '</a>' +
-        (pair && week <= 14 ? '<a class="fig-live-secondary" href="' + live + '">LIVE LINEUPS ↗</a>' : '') +
+        (model ? 'VIEW MODEL PROJECTIONS →' : 'VIEW LINEUPS →') + '</a>' +
+        (model ? '<a class="fig-live-secondary" href="' + live + '">LIVE LINEUPS ↗</a>' : '') +
         '</article>';
     }).join('');
   }
@@ -85,7 +115,7 @@
       }
       const week = Number(leagueMeta && leagueMeta.settings && leagueMeta.settings.leg);
       if (document.getElementById('figLiveBoard') !== board) return;
-      if (leagueMeta.status !== 'in_season' || !Number.isInteger(week) || week < 1 || week > 18) {
+      if (!activeSeason() || !Number.isInteger(week) || week < 1 || week > 18) {
         board.innerHTML = '<div class="fig-live-empty">No current-week matchups while the league is out of season.</div>';
         if (status) status.textContent = 'Sleeper season status: ' + (leagueMeta.status || 'unknown');
         return;
@@ -97,7 +127,8 @@
       if (document.getElementById('figLiveBoard') !== board) return;
       // Scoreboard cards show scores only. Player lineups are fetched when
       // visitors open an individual current-week matchup.
-      const cards = gameCards(rows);
+      const cards = gameCards(rows, await titleGames(week));
+      if (activeBoard() !== board) return;
       board.innerHTML = cards ? '<div class="fig-live-grid">' + cards + '</div>' :
         '<div class="fig-live-empty">Current-week matchups have not been posted on Sleeper yet.</div>';
       if (status) status.textContent = 'Week ' + week + ' · Updated ' + new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
@@ -242,7 +273,7 @@
         leagueMeta = await response.json();metaLeague = id;metaAt = Date.now();
       }
       if (activeDetail() !== detail) return;
-      if (leagueMeta.status !== 'in_season' || Number(leagueMeta.settings?.leg) !== week) {
+      if (!activeSeason() || Number(leagueMeta.settings?.leg) !== week) {
         detail.innerHTML = '<div class="fig-live-empty">This is no longer the active Sleeper week. View finalized scores and lineups in the <a href="#/games">Game Archive</a>.</div>';
         if (status) status.textContent = 'Historical week – not live';
         return;
