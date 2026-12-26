@@ -118,17 +118,17 @@ function hcard(e){
  peak?'SIGNATURE SEASON '+peak.year+' · '+fmt(peak.ppg,2)+' COMBINED PPG':'INDUCTED 2026')+
  '</span><b>OPEN EXHIBIT ↗</b></div></div></a>';
 }
-/* Rank every positive season honor against completed seasons only. */
-const HALL_BOMBS=[['20 BOMBS','b20'],['30 BOMBS','b30'],['40 BOMBS','b40'],['50 BOMBS','b50']];
+/* Regular-season records close before player induction eligibility does. */
+const HALL_BOMBS=[['5 BOMBS','b5'],['20 BOMBS','b20'],['30 BOMBS','b30'],['40 BOMBS','b40'],['50 BOMBS','b50']];
 function hallSeasonBombRows(d,complete){
  const board=new Map();
  for(const t of d.teamSeasonMaster||[])if(complete.has(String(t.season)))
-  board.set(String(t.season)+'|'+String(t.franchise_id),{season:value(t.season),franchise_id:value(t.franchise_id),b20:0,b30:0,b40:0,b50:0});
+  board.set(String(t.season)+'|'+String(t.franchise_id),{season:value(t.season),franchise_id:value(t.franchise_id),b5:0,b20:0,b30:0,b40:0,b50:0});
  for(const x of d.playerLog||[]){
   if(x.game_type!=='Regular Season'||!complete.has(String(x.season)))continue;
-  const row=board.get(String(x.season)+'|'+String(x.franchise_id)),p=Number(x.starter_points);
+  const row=board.get(String(x.season)+'|'+String(x.franchise_id)),p=Number(x.starter_points??x.points??NaN);
   if(!row||!Number.isFinite(p))continue;
-  if(p>=50)row.b50++;else if(p>=40)row.b40++;else if(p>=30)row.b30++;else if(p>=20)row.b20++;
+  if(p>=50)row.b50++;else if(p>=40)row.b40++;else if(p>=30)row.b30++;else if(p>=20)row.b20++;else if(p>=0&&p<10)row.b5++;
  }
  const out=[];
  for(const row of board.values())for(const [record_category,metric] of HALL_BOMBS)
@@ -136,24 +136,35 @@ function hallSeasonBombRows(d,complete){
  return out;
 }
 function seasonHonors(d,season,franchiseId){
- const complete=new Set((d.teamSeasonMaster||[]).filter(x=>x.season_complete===true||String(x.season_complete).toLowerCase()==='true').map(x=>String(x.season)));
+ const teams=d.teamSeasonMaster||[];
+ const finished=teams.filter(x=>String(x.season_complete).toLowerCase()==='true');
+ const complete=new Set(finished.map(x=>String(x.season)));
+ for(const year of new Set(teams.map(t=>String(t.season)))){
+  if(complete.has(year))continue;
+  const rows=teams.filter(t=>String(t.season)===year);
+  const length=typeof figSeasonWatchLength==='function'
+   ?figSeasonWatchLength(Number(year),d.leagueSettings,finished)
+   :Math.max(0,...finished.map(t=>Number(t.games)||0));
+  if(length&&rows.every(t=>Number(t.games)>=length))complete.add(year);
+ }
  const raw=[...(d.singleSeasonRecords||[]),...hallSeasonBombRows(d,complete)]
-  .filter(x=>complete.has(String(x.season))&&Number.isFinite(Number(x.value))&&value(x.value)>0&&
-   !['5 BOMBS'].includes(String(x.record_category))&&
-   !/^(100|125|150|180|190)\+ Point Games$/.test(String(x.record_category)));
+  .filter(x=>complete.has(String(x.season))&&x.value!=null&&x.value!==''&&Number.isFinite(Number(x.value))&&
+   !['highest_weekly_score','games_100','games_150','games_180','games_190','all_play_wins'].includes(x.metric)&&
+   !['All-Play Wins','Season Scoring Average','Career Scoring Average','Scoring Average','Highest Weekly Score'].includes(x.record_category)&&
+   !/^(100|150|180|190)\+ Point Games$/.test(String(x.record_category)));
  const groups=new Map();for(const x of raw){const cat=String(x.record_category||'');if(!cat)continue;if(!groups.has(cat))groups.set(cat,[]);groups.get(cat).push(x);}
  const records=[];
  for(const [category,rows] of groups){
   rows.sort((a,b)=>value(b.value)-value(a.value)||value(b.season)-value(a.season)||value(a.franchise_id)-value(b.franchise_id));
   let last=null,rank=0;
   rows.forEach((r,i)=>{
-   const v=value(r.value);if(last===null||Math.abs(last-v)>0.000001)rank=i+1;last=v;
+   const v=value(r.value);if(last===null||Math.abs(last-v)>1e-9)rank=i+1;last=v;
    if(value(r.season)!==season||value(r.franchise_id)!==franchiseId)return;
    records.push({category,rank,metric:String(r.metric||''),value:v,
-    tied:rows.some(other=>other!==r&&Math.abs(value(other.value)-v)<0.000001)});
+    tied:rows.some(other=>other!==r&&Math.abs(value(other.value)-v)<1e-9)});
   });
  }
- return {records:records.sort((a,b)=>a.rank-b.rank||a.category.localeCompare(b.category))};
+ return {seasonCount:teams.filter(t=>complete.has(String(t.season))).length,records:records.sort((a,b)=>a.rank-b.rank||a.category.localeCompare(b.category))};
 }
 function displayRecordValue(r){
  if(r.metric==='all_play_win_pct'||r.metric==='win_pct')return fmt(r.value,2)+'%';
@@ -202,7 +213,7 @@ function seasonPlayoffResult(d,year,franchiseId){
   round===2?'Reached the semifinals':round===1?'Reached the first round':'Reached the playoffs';
  return {label,summary,game:last};
 }
-function notableSeasonRecords(e){return e.honors.records.filter(r=>r.rank<=3&&r.category!=='Losses');}
+function notableSeasonRecords(e){return e.honors.records.filter(r=>r.rank<=3&&!['Losses','5 BOMBS'].includes(r.category));}
 function topGameSummary(e){
  const games=e.topGames||[];
  if(!games.length)return '';
@@ -213,10 +224,10 @@ function seasonRecap(e){
  return e.playoff.summary+'.'+(e.topGames.length?' '+topGameSummary(e)+'.':'');
 }
 function seasonNotableTags(e){
- const records=notableSeasonRecords(e);
- return '<div class="fig-hof-247-notable"><span>NOTABLE SINGLE-SEASON RECORDS</span>'+
+ const records=e.honors.records;
+ return '<div class="fig-hof-247-notable"><span>SINGLE-SEASON RECORDS · ALL-TIME RANKS ACROSS '+e.honors.seasonCount+' TEAM SEASONS</span>'+
   '<div class="fig-hof-247-notable-tags">'+records.map(r=>
-   '<span>'+esc(r.category)+' <b>'+displayRecordValue(r)+' · '+(r.tied?'T-':'')+'#'+r.rank+'</b></span>').join('')+
+   '<span>'+esc(r.category==='Losses'?'Most Losses':r.category)+' <b>'+displayRecordValue(r)+' · '+(r.tied?'T':'#')+r.rank+'</b></span>').join('')+
   '</div></div>';
 }
 function immortalSeasonCard(m){
@@ -450,7 +461,7 @@ const footer=()=>'<footer class="fig-hof-footer"><div>'+logo()+'<p>THE STANDARD 
  '<a href="#/hall-of-fame">THE ENSHRINED ↗</a>'+
  '<a href="#/more">BACK TO FIG ↗</a></div><span>FROMM IS GARBAGE · THE FIG HISTORICAL INSTITUTION</span></footer>';
 async function page(ctx,view,arg,sub,year){
- await ctx.load(['league','games','playerLog','playerSeasons','teamSeasonMaster','singleSeasonRecords']);
+ await ctx.load(['league','games','playerLog','playerSeasons','teamSeasonMaster','singleSeasonRecords','leagueSettings']);
  const m=model(ctx.DATA);
  const isPlayer=(view==='inductee'&&arg==='player')||view==='player';
  const isSeason=view==='inductee'&&arg==='season';
