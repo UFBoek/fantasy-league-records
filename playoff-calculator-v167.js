@@ -206,6 +206,58 @@
       });
     return nflDirectoryPromise;
   }
+  // Dec 27 snapshot. First Down Studio Week 16 props, supplemented by NFL.com
+  // first downs via 4for4 where available and estimates for missing props.
+  // Rush yds, receiving yds, catches, nonpass TDs, rush+rec first downs,
+  // then QB pass yards, TDs, INTs, completions and passing first downs.
+  function semifinalProjections(season,week,league){
+    if(+season!==2026||+week!==16||String(league)!=='1311997831757705216')return {};
+    const lines={
+      '8151': [79.5, 16.5, 2.9, 0.87, 5.2], // Kenneth Walker III
+      '11632': [0, 66.5, 5.6, 0.41, 3.4], // Malik Nabers
+      '12527': [43.5, 36.5, 4.1, 0.87, 4.2], // Ashton Jeanty
+      '8130': [0, 61.5, 6.6, 0.44, 3.7], // Trey McBride
+      '6786': [0, 86.5, 7.2, 0.66, 4.6], // CeeDee Lamb
+      '11604': [0, 79.5, 6.3, 0.59, 4.3], // Brock Bowers
+      '12526': [0, 70.5, 5.6, 0.47, 3.5], // Tetairoa McMillan
+      '13276': [0, 25.5, 2.4, 0.18, 1.4], // Omar Cooper Jr.
+      '7588': [56.5, 12.5, 2.6, 0.94, 3.7], // Javonte Williams
+      '8228': [54.5, 17.5, 2.7, 0.55, 3.6], // Jaylen Warren
+      '9487': [0, 74.5, 5.2, 0.56, 3.6], // Parker Washington
+      '7547': [0, 74.5, 6.6, 0.73, 4], // Amon-Ra St. Brown
+      '4217': [0, 65.5, 5.6, 0.47, 3.4], // George Kittle
+      '9221': [107.5, 35.5, 4.4, 1.22, 7.4], // Jahmyr Gibbs
+      '4034': [58.5, 40.5, 4.4, 0.86, 5], // Christian McCaffrey
+      '9506': [75.5, 5.5, 1.4, 0.75, 4.1], // Sean Tucker
+      '7594': [80.5, 19.5, 3.1, 0.87, 5.3], // Chuba Hubbard
+      '12506': [0, 53.5, 5.1, 0.31, 2.9], // Harold Fannin Jr.
+      '13269': [19.5, 0, 0, 0.29, 1.4, 229.5, 1.9, 0.6, 21, 11.2], // Fernando Mendoza
+      '8148': [0, 68.5, 4.7, 0.59, 3.2], // Jameson Williams
+      '12490': [65.5, 13.5, 1.9, 0.89, 3.9], // Bhayshul Tuten
+      '5967': [88.5, 15.5, 3.2, 0.98, 5.5], // Tony Pollard
+      '6797': [23.5, 0, 0, 0.21, 1.5, 221.5, 1.5, 0.7, 21.5, 10.9], // Justin Herbert
+      '11635': [0, 61.5, 5, 0.45, 3.1], // Ladd McConkey
+    };
+    // Approximate yardage milestone chances with lognormal tails.
+    function tail(mean,threshold,cv){
+      if(!mean)return 0;
+      const s=Math.sqrt(Math.log(1+cv*cv)),z=(Math.log(threshold/mean)+s*s/2)/s;
+      return 1/(1+Math.exp(1.5976*z+.07056*z**3));
+    }
+    const result={};
+    for(const [id,[r,y,rec,td,fd,p=0,pt=0,int=0,cmp=0,pfd=0]] of Object.entries(lines)){
+      const base=.1*(r+y)+rec+6*td+.04*p+5*pt-2*int+.3*fd+.15*cmp+.2*pfd;
+      const milestones=2*tail(r,100,.5)+tail(r,200,.5)+tail(y,100,.65)+
+        2*tail(y,200,.65)+tail(p,300,.3)+tail(p,400,.3);
+      // Model long plays and expected fumble / pick-six penalties.
+      const catches=rec?rec*.25*[20,30,40].reduce((a,x)=>a+Math.exp(-x*rec/y),0)+
+        td*y/(r+y)*Math.exp(-50*rec/y):0;
+      const passes=cmp?cmp*Math.exp(-40*cmp/p)+pt*Math.exp(-50*cmp/p):0;
+      const penalties=cmp ? .65 : r ? .18 : .10;
+      result[id]=base+milestones+catches+passes+r*.0025-penalties;
+    }
+    return result;
+  }
   async function applyCurrentLineups(){
    lineupActive=false;lineupActiveCount=0;lineupSnapshot=null;lineupAdjustments=null;liveActuals={};lineupPlayerMetadata={};
    Object.values(strength).forEach(function(s){
@@ -222,6 +274,15 @@
      var response=await fetch('data/playoff_player_scores.json',{cache:'no-store'});
      if(!response.ok)throw Error('Player scores HTTP '+response.status);
      var snapshot=await response.json();
+     var props=semifinalProjections(year,firstWeek,leagueId);
+     snapshot.figProps=props;
+     var forecastPlayers=Object.assign({},snapshot.players);
+     var expectedOverrides={};
+     // Keep pre-week totals, best lineup and prior lineup baselines historical.
+     Object.keys(props).forEach(function(pid){
+       forecastPlayers[pid]=Object.assign({},snapshot.players[pid],{projection:props[pid]});
+       expectedOverrides[pid]={expected:props[pid],points:null};
+     });
       var liveModel=window.figPlayoffLivePoints;
       var roster=(DATA.currentRoster||[]).filter(function(p){
         return +p.season===year&&String(p.league_id)===leagueId;
@@ -250,7 +311,8 @@
        });
        // Shared estimate consumed by both the simulator and the drilldown.
        Object.keys(liveActuals).forEach(function(pid){
-         var score=snapshot.players[pid],pregame=score&&Number(score.games)>0?score.projection:0;
+         var score=forecastPlayers[pid],pregame=Number.isFinite(props[pid])?props[pid]:
+           score&&Number(score.games)>0?score.projection:0;
          liveActuals[pid].expected=window.figPlayoffLivePoints.projectedContribution(
            pregame===null||pregame===undefined?null:pregame,liveActuals[pid]
          );
@@ -258,7 +320,7 @@
      }
      var adjustments=window.figPlayoffLineupModel.calculate({
        year:year,week:firstWeek,matchups:currentWeekLineups,playerScores:snapshot,
-       liveOverrides:liveActuals,
+       liveOverrides:Object.assign(expectedOverrides,liveActuals),
        allowIncomplete:firstWeek>END||lineupSource==='ROSTER SNAPSHOT'
      });
      if(Object.keys(adjustments).length!==standings.length)return;
@@ -277,7 +339,7 @@
        var forecast=window.figPlayoffLiveForecast&&starters?
          window.figPlayoffLiveForecast.estimate({
            pregameMean:pregameMean,baselineSD:s.sd,starterTotal:result.starterTotal,
-           starters:result.starters,players:snapshot.players,live:liveActuals,
+           starters:result.starters,players:forecastPlayers,live:liveActuals,
            actualSum:result.liveActualSum
          }):null;
        s.lineupDelta=pregameDelta;
@@ -918,6 +980,7 @@
    var pregame=showPregameComparisons();
    var modelReady=!!(lineupSnapshot&&lineupAdjustments&&currentWeekLineups);
    var points= modelReady?lineupSnapshot.players:{};
+   var props=modelReady?lineupSnapshot.figProps||{}:{};
    var roster=(DATA.currentRoster||[]).filter(function(p){return +p.season===year&&String(p.league_id)===leagueId;});
    var named={};
    var historicalNames=(lineupSnapshot&&lineupSnapshot.player_names)||{};
@@ -993,7 +1056,8 @@
        var historical=played&&score.projection!==null&&score.projection!==undefined?Number(score.projection):0;
        if(!Number.isFinite(historical))historical=0;
        var expected=actualNow&&actual.expected!==null&&actual.expected!==undefined?Number(actual.expected):NaN;
-       var rate=empty?0:actualNow&&Number.isFinite(expected)?expected:historical;
+       var isProp=Number.isFinite(props[pid]);
+       var rate=empty?0:actualNow&&Number.isFinite(expected)?expected:isProp?props[pid]:historical;
        var share=sum>0?100*rate/sum:0;
        var playerName=empty?'EMPTY SLOT':(player.player_name||player.full_name||('Player '+pid));
        var slot=positions[i]||'STARTER';
@@ -1001,6 +1065,7 @@
          String(actual.phase)+' · '+fmt(actual.points)+' SCORED'+
            (actual.phase==='LIVE'&&actual.progress!==null?
              ' · '+Math.round(100*actual.progress)+'% GAME ELAPSED':''):
+         isProp?'FIRST DOWN STUDIO · FIG SCORING':
          played?score.games+' '+year+' GAME'+(Number(score.games)===1?'':'S'):
          'NO '+year+' SCORING HISTORY · 0 POINTS';
        var rowNode=document.createElement('div');
@@ -1019,7 +1084,7 @@
        child('b',result,'',rate.toFixed(2));
        child('small',result,'',actualNow?
          (actual.phase==='FINAL'?'FINAL POINTS':'LIVE EST. FINAL'):
-         empty?'EMPTY SLOT':played?'PROJECTED':'NO HISTORY');
+         empty?'EMPTY SLOT':isProp?'FIG PROJECTION':played?'PROJECTED':'NO HISTORY');
        var bar=child('span',result,'pcl-model-player-bar');
        child('i',bar).style.width=clamp(share,0,100).toFixed(2)+'%';
        child('span',result,'pcl-model-player-share',share.toFixed(1)+'% OF LINEUP');
@@ -1029,6 +1094,10 @@
      var actuals=valid?(adjustment.liveActualCount||0):0;
      var progress=valid&&Number.isFinite(strength[id].weekProgress)?
        Math.round(strength[id].weekProgress*100):0;
+     var hasProps=starters.some(function(pid){return Number.isFinite(props[pid]);});
+     var remaining=valid&&lineupSource==='LIVE'&&hasProps?
+       '<span class="pcl-model-score-card"><small>PROJECTED POINTS LEFT</small><b>'+
+       fmt(sum-adjustment.liveActualSum)+'</b><em>Includes unfinished games</em></span>':'';
      var label='<div class="pcl-model-team-head">'+img(id)+
        '<div><strong>'+safe(name(id))+'</strong>'+status+'</div></div>';
      var stats='<div class="pcl-model-summary pcl-model-summary-compact'+(pregame?' pcl-model-pregame':' pcl-model-live-only')+'">'+
@@ -1042,7 +1111,7 @@
        '<span class="pcl-model-score-card"><small>BEST LINEUP</small>'+
        '<b>'+(best?fmt(best.total):'–')+'</b><em>'+(gap!==null?signed(gap)+' vs pre-week · ':'')+
        'Full roster potential'+(best&&best.filled<positions.length?' · '+best.filled+'/'+positions.length+' slots':'')+'</em></span>'+
-       bestDetails+
+       remaining+bestDetails+
        (pregame?
          '<details class="pcl-model-method" data-math-id="'+id+'"'+(expandedMath[id]?' open':'')+'>'+
          '<summary>HOW IT IS CALCULATED</summary>'+
@@ -1057,8 +1126,9 @@
      var card=document.createElement('section');
      card.className='pcl-model-team';
      card.innerHTML=label+stats+
-       '<div class="pcl-model-player-heading"><span>STARTING LINEUP</span><span>70% LAST 8 · 30% LAST 3</span></div>'+
-       '<div class="pcl-model-players"></div>'+unavailable;
+       '<div class="pcl-model-player-heading"><span>STARTING LINEUP</span><span>'+(hasProps?'FIRST DOWN STUDIO · FIG':'70% LAST 8 · 30% LAST 3')+'</span></div>'+
+       '<div class="pcl-model-players"></div>'+unavailable+
+       (hasProps?'<p class="pcl-legend">Dec 27 snapshot · First Down Studio props with FIG scoring and estimated first downs and bonuses. Other starters use historical PPG. Live estimates include points already scored.</p>':'');
      var lineupContainer=card.querySelector('.pcl-model-players');
      if(rows.length)rows.forEach(function(rowNode){lineupContainer.appendChild(rowNode);});
      else lineupContainer.innerHTML='<div class="pcl-warning">No current starters available.</div>';
