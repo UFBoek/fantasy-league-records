@@ -212,48 +212,49 @@
   // then QB pass yards, TDs, INTs, completions and passing first downs.
   function playoffPropProjections(season,week,league){
     if(+season!==2026||![16,17].includes(+week)||String(league)!=='1311997831757705216')return {};
-    // Week 17, Dec 29. First Down Studio lines for both finalists.
-    // Sleeper supplies Bijan's stat line and QB completions. Estimate first
+    // Week 17, Dec 29 evening. First Down Studio lines for both finalists.
+    // Sleeper supplies Robinson and Lamb stat lines and QB completions. Estimate first
     // downs from season rates per carry, catch, QB rush yard and completion.
     const lines=+week===17?{
-      '1166': [0.5, 0, 0, 0.05, 0.17, 232.5, 1.4, 0.8, 20.69, 9.97], // Kirk Cousins
+      '1166': [0.5, 0, 0, 0.06, 0.17, 232.5, 1.4, 0.8, 20.71, 9.98], // Kirk Cousins
       '1479': [0, 40.2, 3.2, 0.39, 1.81], // Keenan Allen
-      '2449': [0, 42.5, 4.4, 0.3, 1.91], // Stefon Diggs
-      '4147': [37.5, 12.5, 2.1, 0.54, 3.95], // Samaje Perine
-      '5846': [0, 45.5, 3.7, 0.28, 1.98], // DK Metcalf
-      '5967': [70.5, 19.5, 3.8, 0.71, 4.58], // Tony Pollard
-      '5995': [37.5, 15.5, 2.5, 0.37, 2.88], // Justice Hill
-      '6790': [71.5, 20.5, 2.9, 0.87, 3.62], // D'Andre Swift
-      '6797': [23.5, 0, 0, 0.15, 1.09, 216.5, 1.2, 0.7, 19.36, 8.62], // Justin Herbert
-      '7002': [0, 34.3, 3.4, 0.23, 1.47], // Juwan Johnson
-      '7525': [0, 49.5, 4.9, 0.29, 2.31], // DeVonta Smith
-      '7569': [0, 53.5, 4.5, 0.29, 2.25], // Nico Collins
-      '7594': [70.5, 17.5, 3.2, 0.81, 5.23], // Chuba Hubbard
-      '8130': [0, 63.5, 6.5, 0.47, 2.31], // Trey McBride
-      '8138': [85.5, 12.5, 1.9, 0.87, 4.86], // James Cook III
-      '8148': [0, 66.5, 4.4, 0.38, 2.45], // Jameson Williams
-      '8151': [83.5, 15.5, 2.6, 1.03, 5.41], // Kenneth Walker III
-      '9228': [4.5, 0, 0, 0.06, 0.36, 239.5, 1.5, 0.8, 21.04, 10.27], // Bryce Young
+      '2449': [0, 41.5, 4.3, 0.29, 1.86], // Stefon Diggs
+      '4147': [35.5, 10.5, 2, 0.56, 3.9], // Samaje Perine
+      '5846': [0, 46.5, 3.8, 0.28, 2.04], // DK Metcalf
+      '5967': [70.5, 19.5, 3.8, 0.69, 4.58], // Tony Pollard
+      '5995': [36.5, 15.5, 2.6, 0.36, 2.85], // Justice Hill
+      '6786': [0.9, 89.23, 6, 0.64, 3.49], // CeeDee Lamb
+      '6790': [73.5, 19.5, 2.9, 0.84, 3.66], // D'Andre Swift
+      '6797': [23.5, 0, 0, 0.15, 1.09, 220.5, 1.2, 0.7, 19.36, 8.62], // Justin Herbert
+      '7002': [0, 29.5, 3.1, 0.25, 1.34], // Juwan Johnson
+      '7525': [0, 49.5, 4.9, 0.25, 2.31], // DeVonta Smith
+      '7569': [0, 51.5, 4.5, 0.29, 2.25], // Nico Collins
+      '7594': [70.5, 17.5, 3.2, 0.78, 5.21], // Chuba Hubbard
+      '8130': [0, 59.5, 6.4, 0.45, 2.28], // Trey McBride
+      '8138': [86.5, 12.5, 2, 0.87, 4.94], // James Cook III
+      '8148': [0, 64.5, 4.4, 0.36, 2.45], // Jameson Williams
+      '8151': [83.5, 15.5, 2.6, 1, 5.39], // Kenneth Walker III
+      '9228': [4.5, 0, 0, 0.06, 0.36, 240.5, 1.5, 0.8, 21.03, 10.26], // Bryce Young
       '9488': [0, 107.5, 7.6, 0.75, 4.6], // Jaxon Smith-Njigba
-      '9509': [106.54, 23.15, 3.18, 0.84, 5.22], // Bijan Robinson
+      '9509': [91.64, 17.81, 2.45, 0.71, 4.42], // Bijan Robinson
       '9754': [0, 46.5, 3.7, 0.24, 1.48], // Quentin Johnston
-      '10236': [0, 39.5, 3.7, 0.29, 1.7], // Dalton Kincaid
-      '10859': [0, 36.5, 3.8, 0.31, 1.67], // Sam LaPorta
-      '11292': [11.5, 0, 0, 0.1, 1, 175.5, 1.1, 0.8, 18.16, 8.35], // Tommy DeVito
-      '11566': [29.5, 0, 0, 0.19, 1.2, 212.5, 1.2, 0.6, 20.3, 9.14], // Jayden Daniels
-      '11586': [81.5, 7.5, 1.9, 0.78, 5.12], // Blake Corum
-      '11628': [0, 38.5, 3.9, 0.23, 2.06], // Marvin Harrison Jr.
-      '11632': [0, 85.6, 6, 0.51, 3.03], // Malik Nabers
-      '11635': [0, 55.5, 4.8, 0.33, 3.16], // Ladd McConkey
-      '11655': [45.5, 16.8, 1.8, 0.36, 1.95], // Tyrone Tracy Jr.
-      '12490': [49.5, 8.5, 1.7, 0.73, 2.7], // Bhayshul Tuten
-      '12492': [0, 62.5, 5.2, 0.33, 3.08], // Pat Bryant
-      '12506': [0, 53.6, 4.1, 0.37, 1.97], // Harold Fannin Jr.
-      '12527': [43.6, 40, 3.9, 0.84, 3.22], // Ashton Jeanty
-      '13269': [18.5, 0, 0, 0.28, 0.8, 233.5, 1.7, 0.5, 21.69, 10.37], // Fernando Mendoza
+      '10236': [0, 40.5, 3.8, 0.29, 1.75], // Dalton Kincaid
+      '10859': [0, 36.5, 3.9, 0.3, 1.71], // Sam LaPorta
+      '11292': [12.5, 0, 0, 0.1, 1.09, 175.5, 1.1, 0.8, 18.08, 8.32], // Tommy DeVito
+      '11566': [29.5, 0, 0, 0.18, 1.2, 206.5, 1.2, 0.6, 20.37, 9.18], // Jayden Daniels
+      '11586': [81.5, 7.5, 1.9, 0.8, 5.07], // Blake Corum
+      '11628': [0, 36.5, 3.7, 0.23, 1.96], // Marvin Harrison Jr.
+      '11632': [0, 74.5, 6.1, 0.52, 3.09], // Malik Nabers
+      '11635': [0, 56.5, 4.8, 0.34, 3.16], // Ladd McConkey
+      '11655': [41.5, 10.5, 1.9, 0.39, 1.95], // Tyrone Tracy Jr.
+      '12490': [49.5, 8.5, 1.7, 0.71, 2.7], // Bhayshul Tuten
+      '12492': [0, 62.5, 5.2, 0.31, 3.08], // Pat Bryant
+      '12506': [0, 56.5, 5.5, 0.36, 2.64], // Harold Fannin Jr.
+      '12527': [43.6, 30.5, 3.9, 0.95, 3.22], // Ashton Jeanty
+      '13269': [18.5, 0, 0, 0.28, 0.8, 234.5, 1.6, 0.5, 21.69, 10.37], // Fernando Mendoza
       '13317': [0, 31.5, 2.9, 0.27, 1.57], // Ted Hurst III
-      '13346': [0, 39.5, 2.9, 0.34, 1.73], // Denzel Boston
-      '13414': [25.5, 0.5, 0.7, 0.29, 1.29], // Kaelon Black
+      '13346': [0, 37.5, 2.8, 0.28, 1.67], // Denzel Boston
+      '13414': [25.5, 0.5, 0.7, 0.26, 1.29], // Kaelon Black
     }:{
       '8151': [79.5, 16.5, 2.9, 0.87, 5.2], // Kenneth Walker III
       '11632': [0, 66.5, 5.6, 0.41, 3.4], // Malik Nabers
@@ -1107,7 +1108,7 @@
          String(actual.phase)+' · '+fmt(actual.points)+' SCORED'+
            (actual.phase==='LIVE'&&actual.progress!==null?
              ' · '+Math.round(100*actual.progress)+'% GAME ELAPSED':''):
-         isProp?(firstWeek===17&&pid==='9509'?'SLEEPER · FIG SCORING':'FIRST DOWN STUDIO · FIG SCORING'):
+         isProp?(firstWeek===17&&['9509','6786'].includes(String(pid))?'SLEEPER · FIG SCORING':'FIRST DOWN STUDIO · FIG SCORING'):
          played?score.games+' '+year+' GAME'+(Number(score.games)===1?'':'S'):
          'NO '+year+' SCORING HISTORY · 0 POINTS';
        var rowNode=document.createElement('div');
@@ -1170,7 +1171,7 @@
      card.innerHTML=label+stats+
        '<div class="pcl-model-player-heading"><span>STARTING LINEUP</span><span>'+(hasProps?'FIRST DOWN STUDIO · FIG':'70% LAST 8 · 30% LAST 3')+'</span></div>'+
        '<div class="pcl-model-players"></div>'+unavailable+
-       (hasProps?'<p class="pcl-legend">'+(firstWeek===17?'Dec 29 snapshot · Sleeper estimates for Bijan Robinson and QB completions. ':'Dec 27 snapshot · ' )+'First Down Studio props with FIG scoring and estimated first downs and bonuses. Other starters use historical PPG. Live estimates include points already scored.</p>':'');
+       (hasProps?'<p class="pcl-legend">'+(firstWeek===17?'Dec 29 evening · Sleeper estimates for Bijan Robinson, CeeDee Lamb and QB completions. ':'Dec 27 snapshot · ' )+'First Down Studio props with FIG scoring and estimated first downs and bonuses. Other starters use historical PPG. Live estimates include points already scored.</p>':'');
      var lineupContainer=card.querySelector('.pcl-model-players');
      if(rows.length)rows.forEach(function(rowNode){lineupContainer.appendChild(rowNode);});
      else lineupContainer.innerHTML='<div class="pcl-warning">No current starters available.</div>';
