@@ -866,6 +866,7 @@ import pandas as pd
 
 all_bracket_rows = []
 valid_playoff_games = []
+completed_playoff_seasons = set()
 
 # ============================================================
 # 1. DOWNLOAD WINNERS BRACKETS
@@ -966,6 +967,14 @@ for season in history_df["season"].astype(str):
         )
 
     championship = championship_games[0]
+
+    # Keep completed rounds in the game history while placements are pending.
+    # Use the same verified week cutoff as the game filter below.
+    placement_week = playoff_start + max(
+        int(championship["round"]), int(third_place_games[0]["round"])
+    ) - 1
+    if last_completed >= placement_week:
+        completed_playoff_seasons.add(season)
 
     # Championship is the root of the path.
     championship_path = {
@@ -7451,14 +7460,6 @@ for col in [
 # ============================================================
 
 playoff_finish_rows = []
-
-completed_playoff_seasons = (
-    valid_playoff_games_df[
-        "season"
-    ]
-    .astype(str)
-    .unique()
-)
 
 for season in (
     sorted(
