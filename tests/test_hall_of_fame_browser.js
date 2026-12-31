@@ -165,13 +165,26 @@ const {chromium}=require('playwright');
    assert.equal(await rows.count(),allCount,'All Players tab count matches rows');
    assert.ok(allCount>36);
    assert.ok((await rows.locator('.hoflp-player a').evaluateAll(links=>links.map(a=>a.textContent.trim()))).includes('Derrick Henry'));
-   assert.ok(!(await rows.locator('.hoflp-player a').evaluateAll(links=>links.map(a=>a.textContent.trim()))).includes('Chris Rodriguez Jr.'),'Zero-point careers are hidden');
-   await page.locator('[data-hoflp-search]').fill('Chris Rodriguez');
+   const totals=await rows.locator('.hoflp-total strong').allTextContents();
+   assert.equal(totals.length,allCount);
+   assert.ok(totals.every(t=>Number(t.replace(/,/g,''))>0),'Zero-point careers are hidden');
+   const archive=await page.evaluate(async()=>{
+    const [league,playerSeasons,playerLog]=await Promise.all(['league_history','player_seasons','player_game_log']
+     .map(async name=>(await fetch('data/'+name+'.json')).json()));
+    return window.figHallLegacy.calculate({league,playerSeasons,playerLog}).all
+     .map(p=>({name:p.name,total:p.total,pending:p.current?.pending!=null}));
+   });
+   const earned=archive.filter(p=>p.total>0);
+   assert.equal(allCount,earned.length);
+   const zero=archive.find(p=>p.total===0&&p.name&&!earned.some(x=>x.name.toLowerCase().includes(p.name.toLowerCase())));
+   assert.ok(zero,'Archive contains a zero-point career to test');
+   await page.locator('[data-hoflp-search]').fill(zero.name);
    assert.match(await rows.first().innerText(),/NO MATCHING PLAYERS/);
    await page.locator('[data-hoflp-search]').fill('');
-   await page.locator('[data-hoflp-search]').fill('George Pickens');
+   const sample=earned.find(p=>p.pending&&earned.filter(x=>x.name.includes(p.name)).length===1)||earned[0];
+   await page.locator('[data-hoflp-search]').fill(sample.name);
    assert.equal(await rows.count(),1);
-   assert.match(await rows.first().innerText(),/\d+(?:\.\d+)? PENDING/);
+   assert.equal(/\d+(?:\.\d+)? PENDING/.test(await rows.first().innerText()),sample.pending);
    await page.locator('[data-hoflp-search]').fill('');
    await page.locator('[data-hoflp-pos]').selectOption('TE');
    assert.ok(await rows.count()>0,'TE filter shows TEs with earned points');
