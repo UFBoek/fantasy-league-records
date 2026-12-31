@@ -28,7 +28,7 @@ assert.match(css,/\.pcl-model-method-stats\{/,'supporting metric styling');
 
 assert.match(calc,/routeType==='matchup'\?'matchup'/,'deep-link routes into inspection');
 assert.match(calc,/routeMode==='matchup'\)\{renderMatchupRoute\(\);return;\}/,'route renders its dedicated page');
-assert.match(calc,/allGames\(\)\.find\(function\(g\)\{return g\.week===firstWeek&&g\.key===selectedMatchupKey;/,
+assert.match(calc,/\(firstWeek>END\?roundGames:allGames\(\)\)\.find\(function\(g\)\{return g\.week===firstWeek&&g\.key===selectedMatchupKey;/,
  'old or invalid weeks are not treated as current');
 assert.match(calc,/VIEW STARTER PROJECTIONS/,'current matchup has explicit inspect link');
 assert.match(calc,/selectedWeek===firstWeek&&modelWeekIsReady\(\)/,

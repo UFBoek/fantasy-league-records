@@ -250,9 +250,15 @@ assert.equal(historical.championship.winner_franchise_id,6);
 assert.equal(historical.url,'#/hall-of-fame/inductee/season/6/2025');
 const records=historical.honors.records, get=cat=>records.find(x=>x.category===cat);
 assert.ok(records.length>=18,'Full season record profile includes ranks outside the top three');
-for(const [cat,rank,n,tie] of [['40 BOMBS',1,7,true],['50 BOMBS',1,5,false],['30 BOMBS',1,19,true],['20 BOMBS',3,40,true],['200+ Point Games',2,8,false],['225+ Point Games',1,5,true],['250+ Point Games',1,3,true],['Highest Weekly Score',1,290.25,false]]){
- const r=get(cat);assert.ok(r,cat);assert.deepEqual([r.rank,r.value,r.tied],[rank,n,tie],cat);
+// Hayden's 2025 totals are fixed. His rank changes as other seasons finish.
+const ranking=require('./hall_record_expectations.js')();
+for(const [cat,n] of [['40 BOMBS',7],['50 BOMBS',5],['30 BOMBS',19],['20 BOMBS',40],['200+ Point Games',8],['225+ Point Games',5],['250+ Point Games',3]]){
+ const r=get(cat);assert.ok(r,cat);
+ const {rank,tied}=ranking(cat,n);
+ assert.deepEqual([r.rank,r.value,r.tied],[rank,n,tied],cat);
+
 }
+assert.ok(!get('Highest Weekly Score'),'Weekly highs belong in the career and top-game views');
 assert.ok(!('streaks' in historical.honors));
 assert.ok(records.every(r=>r.rank>=1&&r.value>0));
 assert.equal(get('Median Score').value,206.135);
@@ -302,11 +308,12 @@ const css=fs.readFileSync(path.join(root,'hall-of-fame-v244.css'),'utf8');
 const js=fs.readFileSync(path.join(root,'hall-of-fame-v244.js'),'utf8');
 const sw=fs.readFileSync(path.join(root,'sw.js'),'utf8');
 const app=fs.readFileSync(path.join(root,'app.js'),'utf8');
-assert.match(html,/hall-of-fame-v244\.js\?v=272/);
+const hallScript=html.match(/hall-of-fame-v244\.js\?v=\d+/)?.[0];
+assert.ok(hallScript);
 assert.match(html,/hall-of-fame-v244\.css\?v=252/);
 assert.match(html,/hall-of-fame-v242\.css\?v=253/);
 assert.match(sw,/fig-league-shell-v\d+/);
-assert.match(sw,/hall-of-fame-v244\.js\?v=272/);
+assert.ok(sw.includes("'./"+hallScript+"'"));
 assert.match(sw,/hall-of-fame-v244\.css\?v=252/);
 assert.match(app,/parts\[0\]==='hall-of-fame'/);
 assert.doesNotMatch(js,/function legacy\(/);

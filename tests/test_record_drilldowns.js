@@ -10,12 +10,12 @@ const document={
  querySelectorAll:()=>[],addEventListener(){},getElementById:()=>null,hidden:true,
 };
 const api=new Function('document','window','location','setInterval','fetch','setTimeout',
- source.slice(0,boot)+
+ fs.readFileSync('single-season-watch-v136.js','utf8')+'\n'+source.slice(0,boot)+
  '\nreturn {DATA,specialRecord,breakdown,recordDetail,streakDetail,singleSeasonRecords,figWeeklyRecordEntries};'
 )(document,{addEventListener(){}},{hash:'#/special/highscores/Regular%20Season'},
  ()=>{},()=>{},()=>{});
 for(const [key,filename] of [
- ['games','games'],['weeklyRanks','weekly_scoring_ranks'],
+ ['leagueSettings','league_settings'],['games','games'],['weeklyRanks','weekly_scoring_ranks'],
  ['standingsCareer','standings_career'],['standingsSeasons','standings_seasons'],
  ['records','records'],['websiteStreaks','website_streaks'],
  ['singleSeasonRecords','single_season_records'],

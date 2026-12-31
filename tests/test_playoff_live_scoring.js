@@ -131,7 +131,7 @@ assert.equal(result[1].starterTotal,200,
   'an unsynchronized live override must never replace full projection with raw points');
 
 const app=read('playoff-calculator-v167.js');
-assert.match(app,/liveOverrides:liveActuals/);
+assert.match(app,/liveOverrides:Object\.assign\(expectedOverrides,liveActuals\)/);
 assert.match(app,/projectedContribution\(/,'browser must share same live-game formula');
 assert.match(app,/setInterval\(pollCurrentMatchup,30000\)/);
 assert.match(app,/Object\.keys\(liveActuals\|\|\{\}\)\.length/);
@@ -144,5 +144,6 @@ assert.match(home,/VIEW MODEL PROJECTIONS/);
 assert.match(home,/LIVE LINEUPS/);
 const index=read('index.html');
 assert.ok(index.indexOf('playoff-live-points-v195.js')<index.indexOf('playoff-calculator-v167.js'));
-assert.match(index,/live-matchups\.js\?v=195/);
+const liveScript=index.match(/live-matchups\.js\?v=\d+/)?.[0];
+assert.ok(liveScript&&read('sw.js').includes("'./"+liveScript+"'"));
 console.log('Live projected remainder, kickoff zero and home route tests passed');

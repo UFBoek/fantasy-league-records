@@ -39,8 +39,9 @@ for(let id=1;id<=10;id++){
    .map(r=>String(r.player_id));
  snapshots.push({roster_id:id,starters});
 }
+const nextWeek=Number(playerScores.through_week)+1;
 const simulated=calculate({
- year:2026,week:8,matchups:snapshots,playerScores,allowIncomplete:true
+ year:2026,week:nextWeek,matchups:snapshots,playerScores,allowIncomplete:true
 });
 assert.equal(Object.keys(simulated).length,10,
  'even partial historical roster backup must return a model state for every franchise');
@@ -53,13 +54,13 @@ assert.equal(simulated[10].starters.filter(Boolean).length,snapshots[9].starters
  'no missing starter is invented, even if the latest roster has all ten starters');
 assert.ok(Object.values(simulated).some(x=>x.available===true),
  'provisional Week 8 adjustments must become active rather than all teams falling back');
-const strict=calculate({year:2026,week:8,matchups:snapshots,playerScores});
+const strict=calculate({year:2026,week:nextWeek,matchups:snapshots,playerScores});
 assert.equal(Object.keys(strict).length,10,
  'live feed accepts incomplete lineups as zero-point vacant slots');
 assert.equal(strict[10].starters.length,10,'missing live slots are padded without inventing players');
 assert.deepEqual(calculate({
- year:2026,week:9,matchups:snapshots,playerScores,allowIncomplete:true
-}),{},'do not use Week 7 player history as the Week 9 form model');
+ year:2026,week:nextWeek+1,matchups:snapshots,playerScores,allowIncomplete:true
+}),{},'do not use stale player history for a later week');
 
 const calc=read('playoff-calculator-v167.js');
 assert.match(calc,/function modelWeekStatus\(\)/);
@@ -72,7 +73,7 @@ assert.match(calc,/!currentWeekLineups&&modelWeekIsReady\(\)/,
  'published roster fallback must work while Sleeper still reports Week 7');
 assert.match(calc,/backup\.some\(function\(r\)/,
  'one manager with missing starters should not block everyone');
-assert.match(calc,/allowIncomplete:lineupSource==='ROSTER SNAPSHOT'/);
+assert.match(calc,/allowIncomplete:firstWeek>END\|\|lineupSource==='ROSTER SNAPSHOT'/);
 assert.match(calc,/document\.hidden\|\|!modelWeekIsReady\(\)/,
  'live model refresh should continue before Sleeper leg transitions');
 assert.match(calc,/var inspect=selectedWeek===firstWeek&&modelWeekIsReady\(\)/,

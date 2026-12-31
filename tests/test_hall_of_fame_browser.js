@@ -66,8 +66,14 @@ const {chromium}=require('playwright');
    const recordCards=page.locator('.fig-hof-244-record');
    assert.ok(await recordCards.count()>=18);
    const texts=await recordCards.allInnerTexts();
-   assert.ok(texts.some(s=>s.includes('40 BOMBS')&&s.includes('TIED #1')));
-   assert.ok(texts.some(s=>s.includes('50 BOMBS')&&s.includes('#1')));
+   const ranking=require('./hall_record_expectations.js')();
+   for(const [category,n] of [['40 BOMBS',7],['50 BOMBS',5]]){
+    const {rank,tied}=ranking(category,n);
+    const label=(tied?'TIED ':'')+'#'+rank+' ALL TIME';
+    const card=texts.find(s=>s.includes(category));
+    assert.ok(card&&card.includes(label)&&card.includes('TIED ')===tied,category+' '+label);
+   }
+   assert.ok(!texts.some(s=>s.includes('Highest Weekly Score')));
    assert.ok(!texts.some(s=>s.includes('150+ Point Games')),'150+ must not appear among historical single-season records');
    assert.ok(texts.some(s=>s.includes('Losses')&&s.match(/#\d+/)),'Non-podium season records must appear');
    assert.ok(texts.some(s=>s.includes('Losses')),'Full record dataset must be represented');

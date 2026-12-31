@@ -67,7 +67,7 @@ const source=fs.readFileSync(path.resolve(__dirname,'../playoff-calculator-v167.
 assert.match(source,/var aMean=weeklyScoringMean\(g\.a,g\.week\)/);
 assert.match(source,/var aMean=weeklyScoringMean\(a,week\)/);
 assert.match(source,/function modelWeekIsReady\(\)/,'verified archive unlocks next week');
-assert.match(source,/allowIncomplete:lineupSource==='ROSTER SNAPSHOT'/,'partial historical lineups do not block the league');
+assert.match(source,/allowIncomplete:firstWeek>END\|\|lineupSource==='ROSTER SNAPSHOT'/,'partial historical lineups do not block the league');
 assert.match(source,/data\/playoff_player_scores\.json/);
 assert.match(source,/lineupSource='ROSTER SNAPSHOT'/,'confirmed Sleeper roster snapshot can be used if live matchup request fails');
 assert.match(source,/LINEUPS /,'current-week lineup availability is visible');

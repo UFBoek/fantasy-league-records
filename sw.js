@@ -1,5 +1,5 @@
 /* FIG League v235 – keep app shell available; never cache live league JSON. */
-const CACHE_NAME = 'fig-league-shell-v299';
+const CACHE_NAME = 'fig-league-shell-v300';
 const APP_SHELL = [
   './',
   './index.html',
@@ -45,7 +45,7 @@ const APP_SHELL = [
   './records-drilldowns-v164.css?v=164',
   './playoff-calculator-v167.css?v=290',
   './historical-predictions-v189.css?v=189',
-  './live-matchups.js?v=195',
+  './live-matchups.js?v=196',
   './mobile-v69.js?v=250',
   './record-break-watch-v133.js?v=176',
   './single-season-watch-v136.js?v=177',
@@ -81,9 +81,9 @@ const APP_SHELL = [
   './hall-of-fame-v244.css?v=252',
   './hall-of-fame-legacy-v245.css?v=247',
   './list-ui-v250.css?v=250',
-  './hall-of-fame-v244.js?v=272',
+  './hall-of-fame-v244.js?v=296',
   './hall-of-fame-legacy-v245.js?v=292',
-  './app.js?v=282',
+  './app.js?v=293',
   './manifest.webmanifest?v=132',
   './assets/icons/puka-192.png?v=132',
   './assets/icons/puka-512.png?v=132',
