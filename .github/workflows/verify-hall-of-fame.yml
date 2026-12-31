@@ -31,7 +31,7 @@ on:
   workflow_dispatch:
 jobs:
   hall-validation:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Supported by the pinned Playwright Chromium build
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
