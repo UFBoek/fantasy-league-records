@@ -44,14 +44,24 @@ function result(plan,data){const r=engine.execute(plan,data);assert.equal(r.ok,t
  eq(clean(r.value),count);
 }
 {
- const r=result({dataset:'player_starts',metric:'count',group_by:'player',min_points:30},players);
- eq(r.rows[0].values[0],'Josh Allen');
- eq(r.rows[0].values[1],'25');
-}
-{
- const r=result({dataset:'player_starts',metric:'distinct_teams',group_by:'player',min_points:30},players);
- eq(r.rows[0].values[0],'Jared Goff');
- eq(r.rows[0].values[1],'4');
+ // Recompute the leaders independently as new regular-season starts arrive.
+ const totals=new Map();
+ for(const x of players){
+  if(x.game_type!=='Regular Season'||!(Number(x.starter_points)>=30))continue;
+  const id=String(x.player_id);
+  if(!totals.has(id))totals.set(id,{name:x.player_name,count:0,teams:new Set()});
+  const row=totals.get(id);
+  row.count++;
+  row.teams.add(Number(x.franchise_id));
+ }
+ assert.ok(totals.size>0);
+ for(const metric of ['count','distinct_teams']){
+  const r=result({dataset:'player_starts',metric,group_by:'player',min_points:30},players);
+  const score=x=>metric==='count'?x.count:x.teams.size;
+  const leader=[...totals.values()].sort((a,b)=>score(b)-score(a)||a.name.localeCompare(b.name))[0];
+  eq(r.rows[0].values[0],leader.name);
+  eq(r.rows[0].values[1],String(score(leader)));
+ }
 }
 {
  const r=result({dataset:'player_starts',metric:'distinct_teams',group_by:'player',min_points:30,minimum_value:3},players);
